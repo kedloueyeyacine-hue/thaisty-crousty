@@ -521,7 +521,8 @@ class H(BaseHTTPRequestHandler):
             d = self.json(400_000)
             action = {"/api/manager/branch": save_branch, "/api/manager/branch-delete": delete_branch, "/api/manager/user": save_user}.get(p)
             if not action: raise Err("not_found", 404)
-            with db() as c: return self.send(200, action(c, d) or {})
+            with db() as c: out = action(c, d) or {}
+            return self.send(200, out)   # réponse envoyée seulement après l'enregistrement
 
         u = self.user()
         d = self.json()
