@@ -1,0 +1,126 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Thaisty Crousty · Direction</title><link rel="icon" href="/logo.svg">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Cairo:wght@500;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/app.css">
+<style>.bar{height:10px;background:var(--orange);border-radius:9px;min-width:2px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}</style></head><body>
+<header><b data-t="boss_title"></b><button class="ghost" id="lang"></button><button class="ghost" id="logout" data-t="logout" hidden></button></header>
+<main>
+<form id="login" class="card"><input name="username" data-ph="username" autocomplete="username" autocapitalize="none" required><input name="password" type="password" data-ph="password" autocomplete="current-password" required><button data-t="signin"></button></form>
+<div id="app" hidden><nav class="tabs" id="tabs"></nav>
+<section id="v_overview"><select id="period"></select><div id="stats"></div></section>
+<section id="v_branches" hidden><button id="newBranch" data-t="add_branch"></button><div id="blist"></div>
+ <form id="bform" class="card" hidden>
+  <label><span data-t="bname"></span><input name="name" required maxlength="60"></label><label><span data-t="baddress"></span><input name="address" maxlength="200"></label>
+  <div class="two"><label><span data-t="phone"></span><input name="phone" type="tel"></label><label><span data-t="wa"></span><input name="whatsapp" type="tel"></label>
+  <label><span data-t="open_time"></span><input name="open_time" type="time" required></label><label><span data-t="close_time"></span><input name="close_time" type="time" required></label></div>
+  <label><span data-t="hours"></span><input name="hours" maxlength="100"></label><label><span data-t="dfee"></span><input name="delivery_fee" inputmode="decimal"></label>
+  <label><input type="checkbox" name="open"><span data-t="accepting"></span></label><label><input type="checkbox" name="delivery"><span data-t="deliv_on"></span></label>
+  <p data-t="bloc"></p><button type="button" id="bgps">📍 GPS</button><div id="bmap" class="map"></div><small id="coords" dir="ltr" class="muted"></small>
+  <h3 data-t="zones"></h3><div id="zlist"></div><input id="zname" data-ph="zname" maxlength="60">
+  <div class="row"><input id="radius" inputmode="decimal" value="3" data-ph="radius" style="width:90px"><button type="button" class="ghost" id="zcircle" data-t="zcircle"></button></div>
+  <button type="button" class="ghost" id="zdraw" data-t="zdraw"></button><p class="muted" data-t="zhelp"></p>
+  <div class="row"><button data-t="save"></button><button type="button" class="ghost" id="bcancel" data-t="back"></button><button type="button" class="danger" id="bdelete" data-t="del_branch"></button></div></form></section>
+<section id="v_users" hidden>
+ <form id="uform" class="card"><h3 id="utitle"></h3><input type="hidden" name="id"><input name="username" data-ph="username" autocapitalize="none" autocomplete="off" required><input name="password" type="password" data-ph="password" autocomplete="new-password">
+  <label><span data-t="role"></span><select name="role"><option value="worker" data-t="worker"></option><option value="manager" data-t="manager"></option></select></label>
+  <label id="ubranch"><span data-t="branch"></span><select name="branch_id"></select></label>
+  <label><input type="checkbox" name="perm_products" checked><span data-t="p_products"></span></label><label><input type="checkbox" name="perm_orders" checked><span data-t="p_orders"></span></label><label><input type="checkbox" name="active" checked><span data-t="active"></span></label>
+  <div class="row"><button data-t="save"></button><button type="button" class="ghost" id="ucancel" data-t="add_user"></button></div></form><div id="ulist"></div></section>
+<section id="v_orders" hidden><select id="ofilter"></select><div id="orders"></div></section>
+</div></main>
+<script src="/common.js"></script><script src="/map.js"></script>
+<script>
+let D = null, tab = 'overview', pos = null, zones = [], drawing = null, editing = null;
+const VIEWS = [['overview', 'overview'], ['branches', 'branches'], ['users', 'users'], ['orders', 'all_orders']];
+const map = MiniMap($('bmap'), { onTap: (a, b) => { if (drawing) drawing.push([a, b]); else pos = [a, b]; paintMap(); } });
+const bform = $('bform'), uform = $('uform');
+
+function out() { D = null; $('app').hidden = $('logout').hidden = true; $('login').hidden = false; }
+async function load(force) {
+  try { D = await api(`/api/manager?period=${$('period').value}&branch=${$('ofilter').value}`); }
+  catch (x) { if (x.status === 401 || x.status === 403) { out(); if (x.status === 403) toast(x.message); return; } throw x; }
+  $('login').hidden = true; $('app').hidden = $('logout').hidden = false; render(force);
+}
+function options(el, html) { const v = el.value; paint(el, html); if ([...el.options].some(o => o.value === v)) el.value = v; }
+function render(force) {
+  const period = $('period').value || 'all'; 
+  paint($('period'), [['today', 'p_today'], ['7', 'p_7'], ['30', 'p_30'], ['all', 'p_all']].map(([v, k]) => `<option value="${v}">${t(k)}</option>`).join(''), force); $('period').value = period;
+  $('utitle').textContent = t(editing ? 'edit' : 'add_user');
+  uform.elements.password.placeholder = t(editing ? 'newpass' : 'password');
+  paint($('tabs'), VIEWS.map(([k, l]) => `<button data-tab="${k}" aria-selected="${k === tab}">${t(l)}</button>`).join(''), force);
+  for (const [k] of VIEWS) $('v_' + k).hidden = k !== tab;
+  if (!D) return;
+  const names = Object.fromEntries(D.stats.map(s => [s.id, s.name])), branchOpts = D.branches.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
+  options($('ofilter'), `<option value="">${t('all')}</option>` + branchOpts); options(uform.elements.branch_id, branchOpts);
+  const max = Math.max(1, ...D.stats.map(s => s.revenue)), sum = k => D.stats.reduce((a, s) => a + s[k], 0), total = sum('revenue');
+  paint($('stats'), `<div class="card"><h3>${t('all')}</h3><b>${money(total, D.currency)}</b><div class="muted">${t('n_orders')}: ${sum('orders')} · ${t('delivered')}: ${sum('delivered')} · ${t('rejected')}: ${sum('rejected')}</div><small>${t('revenue')}</small></div>` +
+    D.stats.map(s => `<div class="card"><div class="row"><b>${esc(s.name)}${s.deleted ? ' ✕' : ''}</b><b>${money(s.revenue, D.currency)}</b></div><div class="bar" style="width:${s.revenue / max * 100}%"></div>
+    <div class="muted">${t('n_orders')}: ${s.orders} · ${t('delivered')}: ${s.delivered} · ${t('rejected')}: ${s.rejected} · ${t('customers')}: ${s.customers} · ${t('average')}: ${money(s.delivered ? Math.round(s.revenue / s.delivered) : 0, D.currency)}</div></div>`).join(''), true);
+  paint($('blist'), D.branches.map(b => `<div class="card"><div class="row"><b>${esc(b.name)}</b><button class="ghost" data-branch="${b.id}">${t('edit')}</button></div><div class="muted">${esc(b.address)}<br>${t('zones')}: ${b.zones.map(z => esc(z.name)).join('، ') || '—'}</div>
+    ${b.zones.length ? '' : `<div class="msg">${t('no_zone')}</div>`}<a class="btn ghost" href="STAFFURL?branch=${b.id}" data-staff="${b.id}">${t('manage_products')}</a></div>`).join(''), force);
+  paint($('ulist'), D.users.map(u => `<div class="card row"><span><b dir="ltr">${esc(u.username)}</b> · ${t(u.role)}${u.role === 'worker' ? ' · ' + esc(names[u.branch_id] || '—') : ''} ${u.active ? '' : '<span class="badge off">✕</span>'}</span><button class="ghost" data-user="${u.id}">${t('edit')}</button></div>`).join(''), force);
+  paint($('orders'), D.orders.map(o => orderCard(o, names[o.branch_id])).join('') || `<p class="muted">${t('no_orders')}</p>`, force);
+}
+function paintMap() {
+  const marks = [...(pos ? [{ at: pos }] : []), ...(drawing || []).map(p => ({ at: p, small: true }))];
+  map.show(marks, [...zones.map(z => z.points), ...(drawing && drawing.length > 2 ? [drawing] : [])]);
+  $('coords').textContent = pos ? pos.join(', ') : '—';
+  $('zlist').innerHTML = zones.map((z, i) => `<div class="row"><span>${esc(z.name)}</span><button type="button" class="danger" data-zone="${i}">${t('del')}</button></div>`).join('') || `<p class="msg">${t('no_zone')}</p>`;
+  $('zdraw').textContent = t(drawing ? 'zfinish' : 'zdraw');
+}
+function editBranch(b) {
+  bform.reset(); bform.hidden = false; bform.dataset.id = b?.id || '';
+  for (const k of ['name', 'address', 'phone', 'whatsapp', 'hours']) bform.elements[k].value = b?.[k] || '';
+  bform.elements.open_time.value = b?.open_time || '11:00'; bform.elements.close_time.value = b?.close_time || '00:00';
+  bform.elements.delivery_fee.value = b?.delivery_fee == null ? '' : b.delivery_fee / 100;
+  bform.elements.open.checked = b ? !!b.open : true; bform.elements.delivery.checked = b ? !!b.delivery : true;
+  pos = b && b.lat != null ? [b.lat, b.lng] : null; zones = b ? structuredClone(b.zones) : []; drawing = null;
+  $('bdelete').hidden = !b; delete $('bdelete').dataset.sure; $('bdelete').textContent = t('del_branch'); $('zname').value = '';
+  if (pos) map.view(pos, 13); paintMap(); bform.scrollIntoView();
+}
+function zoneName() { const n = $('zname').value.trim(); if (!n) { toast(t('bad_zone')); $('zname').focus(); } return n; }
+$('zcircle').onclick = () => {
+  if (!pos) return toast(t('need_loc'));
+  const name = zoneName(), r = parseFloat($('radius').value.replace(',', '.'));
+  if (!name || !(r > 0 && r <= 100)) return;
+  zones.push({ name, points: Array.from({ length: 32 }, (_, i) => { const a = i / 32 * 2 * Math.PI; return [+(pos[0] + r / 111.32 * Math.sin(a)).toFixed(6), +(pos[1] + r / (111.32 * Math.cos(pos[0] * Math.PI / 180)) * Math.cos(a)).toFixed(6)]; }) });
+  $('zname').value = ''; map.view(pos, r > 6 ? 10 : r > 2.5 ? 12 : 13); paintMap();
+};
+$('zdraw').onclick = () => {
+  if (!drawing) { if (!zoneName()) return; drawing = []; $('bmap').scrollIntoView({ block: 'center' }); }
+  else { const name = zoneName(); if (!name) return; if (drawing.length < 3) toast(t('bad_zone')); else { zones.push({ name, points: drawing }); $('zname').value = ''; } drawing = null; }
+  paintMap();
+};
+$('bgps').onclick = () => navigator.geolocation.getCurrentPosition(p => { pos = [+p.coords.latitude.toFixed(6), +p.coords.longitude.toFixed(6)]; map.view(pos, 16); paintMap(); }, () => toast(t('gps_fail')), { enableHighAccuracy: true, timeout: 15000 });
+async function act(fn) { try { await fn(); document.activeElement?.blur(); await load(true); toast(t('saved')); return true; } catch (x) { toast(x.message); return false; } }
+bform.onsubmit = async e => {
+  e.preventDefault(); const el = bform.elements, v = Object.fromEntries(new FormData(bform));
+  if (drawing) return toast(t('zhelp'));
+  if (await act(() => api('/api/manager/branch', { ...v, id: +bform.dataset.id || null, open: el.open.checked, delivery: el.delivery.checked, lat: pos?.[0], lng: pos?.[1], zones }))) bform.hidden = true;
+};
+$('newBranch').onclick = () => editBranch(null); $('bcancel').onclick = () => bform.hidden = true;
+$('bdelete').onclick = async () => { const b = $('bdelete'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = t('sure'); return; } if (await act(() => api('/api/manager/branch-delete', { id: +bform.dataset.id }))) bform.hidden = true; };
+function editUser(u) {
+  editing = u; uform.reset(); const el = uform.elements;
+  el.id.value = u?.id || ''; el.username.value = u?.username || '';
+  if (u) { el.role.value = u.role; if (u.branch_id) el.branch_id.value = u.branch_id; for (const k of ['perm_products', 'perm_orders', 'active']) el[k].checked = !!u[k]; }
+  $('ubranch').hidden = el.role.value !== 'worker'; render(); if (u) uform.scrollIntoView();
+}
+uform.elements.role.onchange = () => $('ubranch').hidden = uform.elements.role.value !== 'worker';
+uform.onsubmit = async e => {
+  e.preventDefault(); const el = uform.elements, v = Object.fromEntries(new FormData(uform));
+  if (await act(() => api('/api/manager/user', { ...v, id: v.id || null, perm_products: el.perm_products.checked, perm_orders: el.perm_orders.checked, active: el.active.checked }))) editUser(null);
+};
+$('ucancel').onclick = () => editUser(null);
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; render(true); }
+  if (b.dataset.branch) editBranch(D.branches.find(x => x.id === +b.dataset.branch));
+  if (b.dataset.user) editUser(D.users.find(x => x.id === +b.dataset.user));
+  if (b.dataset.zone) { zones.splice(+b.dataset.zone, 1); paintMap(); }
+  await orderClick(e, load);
+});
+$('period').onchange = $('ofilter').onchange = e => { e.target.blur(); load(true).catch(x => toast(x.message)); };
+$('login').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', Object.fromEntries(new FormData(e.target))); e.target.reset(); await load(true); } catch (x) { toast(x.message); } };
+$('logout').onclick = async () => { await api('/api/logout', {}).catch(() => {}); out(); };
+initLang(() => { render(true); if (!bform.hidden) paintMap(); }); load(true).catch(x => toast(x.message));
+setInterval(() => { if (D && (tab === 'overview' || tab === 'orders')) load().catch(() => {}); }, 6000);
+</script></body></html>

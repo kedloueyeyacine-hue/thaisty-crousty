@@ -1,0 +1,196 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0c0a09">
+<title>Thaisty Crousty</title><meta name="description" content="Thaisty Crousty : commandez en ligne, livraison ou retrait, paiement en espèces. اطلب من Thaisty Crousty: توصيل أو استلام، والدفع نقداً."><link rel="icon" href="/logo.svg"><link rel="apple-touch-icon" href="/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Cairo:wght@500;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/app.css">
+<style>
+.hero{background:var(--orange);color:var(--bg);padding:26px 5%}.hero h1{font-size:clamp(2.2rem,10vw,5rem);margin:0}.hero p{margin:4px 0;font-weight:800}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:12px}.choice button{min-height:90px;border-radius:20px;background:var(--card);color:var(--text);border:2px solid var(--line)}.choice button[aria-pressed=true]{border-color:var(--orange);background:#2b1e12}
+article{background:#000;border-radius:20px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column}
+.pic{aspect-ratio:1;display:grid;place-items:center;overflow:hidden;position:relative;color:var(--orange);font-weight:800;text-align:center}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pic.crop{aspect-ratio:1168/1474}.pic.crop img{inset:-24.83% 0 auto 0;height:auto}
+.info{padding:14px;display:flex;flex-direction:column;gap:6px;flex:1}.info h3{margin:0}.info .row{margin:auto 0 0}
+.steps{list-style:none;padding:0}.steps li{padding:12px 14px;border-inline-start:4px solid var(--line);color:var(--muted)}.steps li.done{border-color:var(--green);color:var(--text)}.steps li.now{border-color:var(--orange);color:var(--text);font-weight:800;background:#2b1e12}
+.bignum{font-size:2rem;font-weight:800;letter-spacing:.12em;text-align:center}
+footer{background:#000;padding:28px 5%;white-space:pre-line;color:var(--muted)}
+#bar{position:sticky;bottom:10px;width:100%;margin-top:14px}
+</style></head><body>
+<header><img src="/logo.svg" alt="Thaisty Crousty"><button class="ghost" id="lang"></button><button class="ghost" id="openTrack" data-t="track"></button><button id="openCart"><span data-t="cart"></span> (<span id="count">0</span>)</button></header>
+<section class="hero"><h1 dir="ltr">THAISTY CROUSTY</h1><p data-t="slogan"></p></section>
+<main>
+<section id="start"><h2 data-t="how"></h2>
+ <div class="choice"><button id="bDel" aria-pressed="false">🛵<br><span data-t="delivery"></span></button><button id="bPick" aria-pressed="false">🥡<br><span data-t="pickup"></span></button></div>
+ <div id="delPanel" class="card" hidden>
+  <button id="gps">📍 <span data-t="gps"></span></button><p id="gpsmsg" class="msg" role="status"></p>
+  <p class="muted" data-t="onmap"></p><div id="map" class="map"></div><button id="confirmLoc" disabled data-t="confirm_loc"></button>
+  <div id="manual"><hr><label for="area" data-t="manual"></label><select id="area"></select><small class="muted" data-t="not_listed"></small></div>
+  <p id="locmsg" class="msg" role="alert"></p></div>
+ <div id="pickPanel" hidden></div>
+</section>
+<section id="shop" hidden>
+ <div class="card row"><div id="where"></div><button class="ghost" id="change" data-t="change"></button></div>
+ <nav class="tabs" role="tablist"><button role="tab" id="tabFood" data-t="food" aria-selected="true"></button><button role="tab" id="tabDrink" data-t="drinks" aria-selected="false"></button></nav>
+ <section id="food"><h2 data-t="food"></h2><div class="grid"></div></section>
+ <section id="drinks" hidden><h2 data-t="drinks"></h2><div class="grid"></div></section>
+ <button id="bar" hidden></button>
+</section>
+</main><footer id="foot"></footer>
+
+<dialog id="cartDlg"><div class="row"><h2 data-t="cart_title"></h2><button class="ghost" data-close aria-label="✕">✕</button></div><div id="lines"></div>
+<form id="form"><input name="name" data-ph="name" required minlength="2" autocomplete="name"><input name="phone" type="tel" dir="auto" data-ph="phone" required autocomplete="tel">
+<input name="address" id="address" data-ph="address" maxlength="200" hidden><textarea name="note" data-ph="note" maxlength="300"></textarea>
+<h3 id="total"></h3><p class="muted">💵 <span data-t="cash"></span></p><button id="send" data-t="order"></button><p id="msg" class="msg" role="alert"></p></form></dialog>
+
+<dialog id="trackDlg"><div class="row"><h2 data-t="track"></h2><button class="ghost" data-close aria-label="✕">✕</button></div><div id="trackView"></div>
+<form id="trackForm"><input name="code" data-ph="code" required maxlength="12" dir="ltr" autocapitalize="characters"><input name="phone" type="tel" data-ph="phone" required><button data-t="track_btn"></button><p id="trackMsg" class="msg" role="alert"></p></form><div id="mine"></div></dialog>
+
+<script src="/common.js"></script><script src="/map.js"></script>
+<script>
+let C = { branches: [], areas: [], currency: 'DA' }, M = null, menuJson = '', cart = store.get('cart', { branch: null, items: {} });
+let order = { mode: null, branch: null, pos: null, area: '' }, pending = null, current = null, last = null, wa = '';
+const map = MiniMap($('map'), { onTap: (a, b) => setPos(a, b) });
+const products = () => M ? M.products : [];
+const buyable = p => p && p.price != null && p.available;
+
+async function loadConfig() { C = await api('/api/config'); render(); }
+function render() {
+  $('area').innerHTML = `<option value="">${esc(t('choose_area'))}</option>` + C.areas.map(a => `<option ${a === order.area ? 'selected' : ''}>${esc(a)}</option>`).join('');
+  $('manual').hidden = !C.areas.length;
+  $('pickPanel').innerHTML = C.branches.map(b => `<div class="card"><div class="row"><h3>${esc(b.name)}</h3><span class="badge ${b.isopen ? 'on' : 'off'}">${t(b.isopen ? 'open' : 'shut')}</span></div>
+    <div class="muted">${esc(b.address)} · <bdi>${b.open_time} - ${b.close_time}</bdi></div><div class="row">
+    <button data-pick="${b.id}">${t('choose')}</button>${b.lat != null ? `<a class="btn ghost" target="_blank" rel="noopener" href="${mapsLink(b.lat, b.lng)}">📍 ${t('directions')}</a>` : ''}</div></div>`).join('') || `<p>${t('no_branches')}</p>`;
+  $('foot').textContent = ['THAISTY CROUSTY', ...C.branches.map(b => [b.name, b.address, b.phone, b.hours].filter(Boolean).join(' · '))].join('\n');
+  renderShop(); renderCart(); renderTrack();
+}
+function renderShop() {
+  const ready = !!(M && order.branch);
+  $('shop').hidden = !ready; $('start').hidden = ready;
+  if (!ready) return;
+  const b = M.branch;
+  $('where').innerHTML = `<b>${esc(b.name)}</b> <span class="badge ${b.isopen ? 'on' : 'off'}">${t(b.isopen ? 'open' : 'shut')}</span><br><span class="muted">${t(order.mode === 'livraison' ? 'delivery' : 'pickup')} · ${esc(order.mode === 'livraison' ? (order.area || '') : b.address)}</span>` +
+    (order.mode === 'emporter' && b.lat != null ? `<br><a class="btn ghost" target="_blank" rel="noopener" href="${mapsLink(b.lat, b.lng)}">📍 ${t('directions')}</a>` : '');
+  for (const [id, cat] of [['food', 'plat'], ['drinks', 'boisson']]) {
+    const list = products().filter(p => (p.category === 'boisson' ? 'boisson' : 'plat') === cat);
+    $(id).querySelector('.grid').innerHTML = list.map(p => `<article><div class="pic${p.crop ? ' crop' : ''}">${p.image ? `<img src="/images/${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">` : esc(p.name)}</div>
+      <div class="info"><h3><bdi>${esc(p.name)}</bdi></h3>${p.description ? `<small class="muted" dir="auto">${esc(p.description)}</small>` : ''}
+      <div class="row"><b>${p.price == null ? t('soon') : money(p.price, C.currency)}</b><button data-add="${p.id}" ${buyable(p) ? '' : 'disabled'}>${t(p.available ? 'add' : 'soldout')}</button></div></div></article>`).join('') || `<p class="muted">${t('empty_section')}</p>`;
+  }
+}
+function totals() {
+  let sum = 0, n = 0;
+  for (const [id, q] of Object.entries(cart.items)) { const p = products().find(p => p.id == id); if (p) { sum += p.price * q; n += q; } }
+  const fee = order.mode === 'livraison' && n ? M?.branch.delivery_fee : 0;
+  return { sum, n, fee, total: sum + (fee || 0) };
+}
+function renderCart() {
+  if (M) for (const id in cart.items) if (!buyable(products().find(p => p.id == id))) delete cart.items[id];
+  const { n, fee, total } = totals(), liv = order.mode === 'livraison';
+  $('lines').innerHTML = M && n ? Object.entries(cart.items).map(([id, q]) => { const p = products().find(p => p.id == id);
+    return `<div class="row"><span><bdi>${esc(p.name)}</bdi><br><b>${money(p.price * q, C.currency)}</b></span><span dir="ltr"><button type="button" class="ghost" data-id="${id}" data-d="-1">−</button> ${q} <button type="button" class="ghost" data-id="${id}" data-d="1">+</button> <button type="button" class="danger" data-id="${id}" data-d="0" aria-label="${t('remove')}">🗑</button></span></div>`; }).join('') : `<p>${t('empty_cart')}</p>`;
+  $('count').textContent = M ? n : Object.values(cart.items).reduce((a, b) => a + b, 0);
+  $('address').hidden = !liv; $('address').required = liv && !order.pos;
+  $('total').textContent = `${t('total')}: ${money(total, C.currency)}` + (liv && n ? (fee == null ? ' ' + t('fee_tbc') : fee ? ` (${t('fee')}: ${money(fee, C.currency)})` : '') : '');
+  $('send').disabled = !n || !M?.branch.isopen;
+  $('bar').hidden = !n; $('bar').textContent = `${t('cart')} (${n}) · ${money(total, C.currency)}`;
+  store.set('cart', cart);
+}
+async function loadMenu(force) {
+  if (!order.branch) return;
+  const d = await api('/api/menu?branch=' + order.branch), j = JSON.stringify(d);
+  if (force || j !== menuJson) { M = d; menuJson = j; renderShop(); renderCart(); }
+}
+async function choose(branch, mode) {
+  if (cart.branch && cart.branch !== branch && Object.keys(cart.items).length && !confirm(t('clear_cart'))) return;
+  if (cart.branch !== branch) cart = { branch, items: {} };
+  order.branch = branch; order.mode = mode; await loadMenu(true); $('shop').scrollIntoView();
+}
+function reset() { order.branch = null; M = null; menuJson = ''; renderShop(); renderCart(); loadConfig().catch(() => {}); }
+
+function setMode(mode) {
+  order.mode = mode; order.pos = null; order.area = '';
+  $('bDel').setAttribute('aria-pressed', mode === 'livraison'); $('bPick').setAttribute('aria-pressed', mode === 'emporter');
+  $('delPanel').hidden = mode !== 'livraison'; $('pickPanel').hidden = mode !== 'emporter';
+  pending = null; $('confirmLoc').disabled = true; map.show(); $('locmsg').textContent = ''; $('gpsmsg').textContent = ''; $('area').value = '';
+}
+function setPos(lat, lng, zoom) { pending = [lat, lng]; map.show([{ at: pending }]); if (zoom) map.view(pending, zoom); $('confirmLoc').disabled = false; $('locmsg').textContent = ''; }
+async function locate(body) {
+  $('locmsg').textContent = '';
+  try { const { branch } = await api('/api/locate', body); order.pos = body.lat != null ? [body.lat, body.lng] : null; order.area = body.area || ''; await choose(branch.id, 'livraison'); }
+  catch (x) { $('locmsg').textContent = x.message; }
+}
+$('bDel').onclick = () => setMode('livraison'); $('bPick').onclick = () => { setMode('emporter'); loadConfig().catch(x => toast(x.message)); };
+$('gps').onclick = () => {
+  if (!navigator.geolocation) { $('gpsmsg').textContent = t('gps_fail'); return; }
+  $('gpsmsg').textContent = t('searching'); $('gps').disabled = true;
+  navigator.geolocation.getCurrentPosition(p => { $('gps').disabled = false; setPos(+p.coords.latitude.toFixed(6), +p.coords.longitude.toFixed(6), 16); $('gpsmsg').textContent = t('accuracy', Math.round(p.coords.accuracy)); },
+    e => { $('gps').disabled = false; $('gpsmsg').textContent = t(e.code === 1 ? 'denied' : 'gps_fail'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+};
+$('confirmLoc').onclick = () => pending && locate({ lat: pending[0], lng: pending[1] });
+$('area').onchange = () => $('area').value && locate({ area: $('area').value });
+$('change').onclick = reset;
+for (const [tab, sec] of [['tabFood', 'food'], ['tabDrink', 'drinks']]) $(tab).onclick = () => {
+  $('food').hidden = sec !== 'food'; $('drinks').hidden = sec !== 'drinks';
+  $('tabFood').setAttribute('aria-selected', sec === 'food'); $('tabDrink').setAttribute('aria-selected', sec === 'drinks');
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.close !== undefined) b.closest('dialog').close();
+  if (b.dataset.pick) choose(+b.dataset.pick, 'emporter').catch(x => toast(x.message));
+  if (b.dataset.add) { const id = b.dataset.add; cart.items[id] = Math.min(50, (cart.items[id] || 0) + 1); renderCart(); toast('✓ ' + t('cart') + ' (' + totals().n + ')'); }
+  if (b.dataset.id) { const id = b.dataset.id, d = +b.dataset.d, q = d ? Math.min(50, cart.items[id] + d) : 0; if (q < 1) delete cart.items[id]; else cart.items[id] = q; renderCart(); }
+  if (b.dataset.order) { const o = store.get('orders', []).find(o => o.code === b.dataset.order); if (o) follow(o); }
+});
+$('openCart').onclick = $('bar').onclick = () => { $('msg').textContent = ''; renderCart(); $('cartDlg').showModal(); };
+
+$('form').onsubmit = async e => {
+  e.preventDefault(); if ($('send').disabled) return;
+  $('send').disabled = true; $('msg').textContent = t('sending');
+  const f = Object.fromEntries(new FormData(e.target)), { total } = totals();
+  try {
+    const o = await api('/api/orders', { ...f, mode: order.mode, branch_id: order.branch, expect: total, area: order.area, lat: order.pos?.[0], lng: order.pos?.[1],
+      items: Object.entries(cart.items).map(([id, qty]) => ({ id: +id, qty })) });
+    const msg = [`#${o.code} - THAISTY CROUSTY`, ...o.items.map(i => `${i.qty} x ${i.name}`), `Total : ${money(o.total, o.currency)}`, `${f.name}, ${f.phone}`, order.mode, order.area, f.address || '', order.pos ? mapsLink(...order.pos) : '', f.note || ''].filter(Boolean).join('\n');
+    const num = o.branch.whatsapp.replace(/\D/g, '');
+    wa = num ? `https://wa.me/${num}?text=${encodeURIComponent(msg)}` : '';
+    const ref = { code: o.code, token: o.token };
+    store.set('orders', [ref, ...store.get('orders', [])].slice(0, 5));
+    cart = { branch: order.branch, items: {} }; e.target.reset(); $('msg').textContent = ''; renderCart(); $('cartDlg').close();
+    follow(ref, true);
+  } catch (x) {
+    $('msg').textContent = x.message; await loadMenu(true).catch(() => {}); $('send').disabled = !totals().n;
+    if (x.code === 'branch_changed' || x.code === 'no_delivery') { $('cartDlg').close(); reset(); $('locmsg').textContent = x.message; }
+  }
+};
+
+// ---------- suivi en direct ----------
+const FLOW = ['nouvelle', 'acceptée', 'en préparation', 'prête', 'terminée'];
+function renderTrack() {
+  const mine = store.get('orders', []);
+  $('mine').innerHTML = mine.filter(o => o.code !== current?.code).map(o => `<button class="ghost" data-order="${esc(o.code)}"><bdi>#${esc(o.code)}</bdi></button>`).join(' ');
+  $('trackForm').hidden = !!current;
+  if (!current || !last) { $('trackView').innerHTML = ''; return; }
+  const o = last, i = FLOW.indexOf(o.status), b = o.branch;
+  $('trackView').innerHTML = `<div class="bignum" dir="ltr">${esc(o.code)}</div><p class="muted">${t('keep_code')}</p>` +
+    (o.status === 'annulée' ? `<div class="card"><b>${t('s_rejected')}</b><br>${t('reason')}: ${esc(o.reason)}</div>` :
+      `<ol class="steps" aria-live="polite">${FLOW.map((s, n) => `<li class="${n < i || i === 4 ? 'done' : n === i ? 'now' : ''}">${n < i || i === 4 ? '✓ ' : ''}${statusText(s, o.mode)}</li>`).join('')}</ol>`) +
+    `<ul>${o.items.map(x => `<li><bdi>${x.qty} × ${esc(x.name)}</bdi></li>`).join('')}</ul><b>${t('total')}: ${money(o.total, o.currency)}</b> · ${t('cash')}
+    ${b ? `<p>${esc(b.name)} · <a dir="ltr" href="tel:${esc(b.phone)}" style="color:var(--orange)">${esc(b.phone)}</a>${o.mode === 'emporter' && b.lat != null ? ` · <a style="color:var(--orange)" target="_blank" rel="noopener" href="${mapsLink(b.lat, b.lng)}">📍 ${t('directions')}</a>` : ''}</p>` : ''}
+    <div class="row">${wa ? `<a class="btn ok" target="_blank" rel="noopener" href="${esc(wa)}">${t('whatsapp_send')}</a>` : ''}<button class="ghost" id="other">${t('back')}</button></div>`;
+  $('other').onclick = () => { current = null; last = null; wa = ''; renderTrack(); };
+}
+async function poll() {
+  if (!current) return;
+  const ref = current;
+  try { const o = await api('/api/track', ref); if (current !== ref) return; const changed = JSON.stringify(o) !== JSON.stringify(last); last = o; $('trackMsg').textContent = ''; if (changed) renderTrack(); }
+  catch (x) { if (current !== ref) return; if (x.code === 'order_not_found') { current = null; renderTrack(); } $('trackMsg').textContent = x.message; }
+}
+function follow(ref, fresh) { if (!fresh) wa = ''; current = ref; last = null; renderTrack(); if (!$('trackDlg').open) $('trackDlg').showModal(); poll(); }
+$('openTrack').onclick = () => { renderTrack(); $('trackDlg').showModal(); const o = store.get('orders', [])[0]; if (!current && o) follow(o); };
+$('trackForm').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); follow({ code: f.code.replace('#', '').trim().toUpperCase(), phone: f.phone }); };
+setInterval(() => { if (!document.hidden && $('trackDlg').open) poll(); }, 4000);
+setInterval(() => { if (!document.hidden) loadMenu().catch(() => {}); }, 10000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if ($('trackDlg').open) poll(); loadMenu().catch(() => {}); } });
+
+// L'ancienne version installait un service worker : on le retire proprement.
+addEventListener('beforeinstallprompt', e => e.preventDefault());
+navigator.serviceWorker?.getRegistrations().then(r => r.forEach(x => x.unregister())).catch(() => {});
+initLang(render); loadConfig().catch(x => toast(x.message));
+</script></body></html>
