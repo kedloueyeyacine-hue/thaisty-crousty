@@ -44,6 +44,10 @@ try:
     for p in ("/api/staff", "/api/manager"): check("protégé " + p, anon.call(p)[0] == 401)
     check("écriture anonyme refusée", anon.call("/api/product", {"name": "x"})[0] == 401 and anon.call("/api/manager/branch", {})[0] == 401)
     check("mauvais mot de passe", anon.login("admin", "x") == 401)
+    typo = Who()
+    check("blocage après 6 échecs", [typo.login("admin", "faux") for _ in range(7)] == [401]*6 + [429])
+    often = Who()
+    check("les connexions réussies ne bloquent jamais", all(often.login("admin", "test-password-123") == 200 for _ in range(15)))
     check("connexion directeur", boss.login("admin", "test-password-123") == 200)
     A = boss.call("/api/manager/branch", branch("Alger", 36.75, 3.05, "Centre"))[1]["id"]
     B = boss.call("/api/manager/branch", branch("Oran", 35.70, -0.63, "Es Senia"))[1]["id"]

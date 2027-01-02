@@ -534,10 +534,13 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/login":
             d = self.json()
             username = text(d, "username", 30).lower() or "admin"
-            if limited("l"+ip, 10, 600) or limited("u"+username+ip, 6, 600): raise Err("too_many", 429)
+            # Seuls les échecs comptent, et un essai bloqué ne prolonge pas le blocage.
+            if limited("l"+ip, 9, 600, record=False) or limited("u"+username+ip, 5, 600, record=False): raise Err("too_many", 429)
             u = check_login(username, str(d.get("password", ""))[:200])
             # Choisir un établissement ne donne aucun droit : le compte doit y être rattaché.
-            if not u or (u["role"] == "worker" and str(d.get("branch_id")) != str(u["branch_id"])): raise Err("bad_login", 401)
+            if not u or (u["role"] == "worker" and str(d.get("branch_id")) != str(u["branch_id"])):
+                limited("l"+ip, 9, 600); limited("u"+username+ip, 5, 600)
+                raise Err("bad_login", 401)
             t = secrets.token_urlsafe(32); sessions[t] = (u["id"], time.time() + 43200)
             return self.send(200, {"role": u["role"]}, headers=[("Set-Cookie", self.cookie(t, 43200))])
         if p == "/api/logout":
