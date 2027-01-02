@@ -19,7 +19,7 @@ class Who:
         if r.headers.get("Set-Cookie"): self.cookie = r.headers["Set-Cookie"].split(";")[0]
         raw = r.read()
         return r.status, json.loads(raw) if r.headers["Content-Type"] == "application/json" else raw
-    def login(self, name, pw): return self.call("/api/login", {"username": name, "password": pw})[0]
+    def login(self, name, pw, branch=None): return self.call("/api/login", {"username": name, "password": pw, "branch_id": branch})[0]
 def check(name, ok):
     global count; count += 1; print("OK  " if ok else "FAIL", name); assert ok, name
 
@@ -33,8 +33,14 @@ try:
     boss, anon = Who(), Who()
     for p in ("/", "/gestion", "/direction", "/app.css", "/common.js", "/map.js", "/logo.svg", "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png", "/robots.txt"):
         check("page " + p, anon.call(p)[0] == 200)
-    check("pas de bouton d'installation", "Installer" not in anon.call("/")[1].decode() and 'rel="manifest"' not in anon.call("/")[1].decode())
+    home = anon.call("/")[1].decode()
+    check("application installable, bouton masqué par défaut", 'rel="manifest" href="/manifest.json"' in home and '<button id="install" hidden>' in home and "/gestion" in home)
     check("nouvelle base vide (aucun produit ni établissement)", anon.call("/api/config")[1]["branches"] == [])
+    seeded = anon.call("/api/staff-branches")[1]["branches"]
+    check("14 établissements pré-remplis, aucun confirmé", len(seeded) == 14 and not any(b["verified"] for b in seeded))
+    check("seules 3 positions connues", sorted(b["name"] for b in seeded if b["lat"] is not None) == ["Draria", "Skikda", "Tlemcen Mansourah"])
+    check("non vérifiés invisibles pour le client", anon.call(f"/api/menu?branch={seeded[0]['id']}")[0] == 404)
+    for p in ("/manifest.json", "/app-192.png", "/app-512.png", "/app-maskable-512.png", "/apple-touch-icon.png"): check("page " + p, anon.call(p)[0] == 200)
     for p in ("/api/staff", "/api/manager"): check("protégé " + p, anon.call(p)[0] == 401)
     check("écriture anonyme refusée", anon.call("/api/product", {"name": "x"})[0] == 401 and anon.call("/api/manager/branch", {})[0] == 401)
     check("mauvais mot de passe", anon.login("admin", "x") == 401)
@@ -46,7 +52,10 @@ try:
     for name, b in (("ali", A), ("omar", B)):
         check("compte " + name, boss.call("/api/manager/user", {"username": name, "password": "motdepasse1", "role": "worker", "branch_id": b, "perm_products": True, "perm_orders": True, "active": True})[0] == 200)
     ali, omar = Who(), Who()
-    check("connexion employés", ali.login("ali", "motdepasse1") == 200 and omar.login("omar", "motdepasse1") == 200)
+    check("bon code mais autre établissement refusé", ali.login("ali", "motdepasse1", B) == 401 and ali.login("ali", "motdepasse1") == 401 and ali.call("/api/staff")[0] == 401)
+    check("mauvais code refusé", Who().login("ali", "faux-code-1", A) == 401)
+    check("connexion employés", ali.login("ali", "motdepasse1", A) == 200 and omar.login("omar", "motdepasse1", B) == 200)
+    check("activation impossible sans vérification", boss.call("/api/manager/branch", branch("x", 1, 1, "z", active=True, verified=False))[1]["error"] == "verify_first")
     check("employé interdit de direction", ali.call("/api/manager")[0] == 403 and ali.call("/api/manager/user", {"username": "zzz"})[0] == 403 and ali.call("/api/manager/branch", branch("pirate", 1, 1, "z"))[0] == 403)
 
     pa = ali.call("/api/product", {"name": "Plat A", "price": "850", "category": "plat", "branch_id": B})[1]["id"]
@@ -118,6 +127,10 @@ try:
     ali.call("/api/switch", {"open": False})
     check("établissement fermé", order(items=[{"id": pa, "qty": 1}])[0] in (404, 409))
     ali.call("/api/switch", {"open": True})
+    one = next(b for b in boss.call("/api/manager")[1]["branches"] if b["id"] == C)
+    one.update(delivery_fee="100", active=False, open=True); boss.call("/api/manager/branch", one)
+    check("établissement désactivé invisible", all(b["id"] != C for b in anon.call("/api/config")[1]["branches"]))
+    check("catalogue public sans l'établissement désactivé", {p["branch_id"] for p in anon.call("/api/catalog")[1]["products"]} == {A, B})
 
     m = boss.call("/api/manager?period=today")[1]; st = {s["id"]: s for s in m["stats"]}
     check("statistiques par établissement", st[A]["revenue"] == 200000 and st[A]["orders"] == 2 and st[B]["rejected"] == 1 and st[B]["revenue"] == 0)
@@ -126,10 +139,10 @@ try:
     edit = {"id": uid, "username": "ali", "role": "worker", "branch_id": A, "perm_products": False, "perm_orders": True, "active": True}
     boss.call("/api/manager/user", edit)
     check("session coupée après modification", ali.call("/api/staff")[0] == 401)
-    ali.login("ali", "motdepasse1")
+    ali.login("ali", "motdepasse1", A)
     check("droit produits retiré", ali.call("/api/product", {"id": pa, "price": "1"})[0] == 403 and ali.call("/api/delete", {"id": pa})[0] == 403)
     boss.call("/api/manager/user", dict(edit, active=False))
-    check("compte désactivé", ali.login("ali", "motdepasse1") == 401)
+    check("compte désactivé", ali.login("ali", "motdepasse1", A) == 401)
     check("suppression refusée avec commandes en cours", boss.call("/api/manager/branch-delete", {"id": A})[1]["error"] == "branch_has_orders")
     check("suppression d'établissement", boss.call("/api/manager/branch-delete", {"id": B})[0] == 200 and omar.call("/api/staff")[0] == 401
           and anon.call(f"/api/menu?branch={B}")[0] == 404 and any(s["id"] == B for s in boss.call("/api/manager")[1]["stats"]))

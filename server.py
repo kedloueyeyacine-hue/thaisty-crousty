@@ -14,13 +14,33 @@ MANAGER = "/" + os.environ.get("MANAGER_PATH", "direction").strip("/")
 TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 STATIC = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript", "icon-192.png": "image/png",
           "icon-512.png": "image/png", "logo.svg": "image/svg+xml", "app.css": "text/css; charset=utf-8",
-          "common.js": "text/javascript; charset=utf-8", "map.js": "text/javascript; charset=utf-8"}
+          "common.js": "text/javascript; charset=utf-8", "map.js": "text/javascript; charset=utf-8",
+          "manifest.json": "application/manifest+json", "app-192.png": "image/png", "app-512.png": "image/png",
+          "app-maskable-512.png": "image/png", "apple-touch-icon.png": "image/png"}
 NEW, ACCEPTED, PREPARING, READY, DONE, REJECTED = "nouvelle", "acceptée", "en préparation", "prête", "terminée", "annulée"
 NEXT = {NEW: (ACCEPTED, REJECTED), ACCEPTED: (PREPARING, REJECTED), PREPARING: (READY, REJECTED), READY: (DONE, REJECTED)}
 # Anciennes descriptions (elles étaient écrites dans index.html) : conservées dans la base.
 _r, _e, _c, _b, _h, _w = "Riz blanc, poulet crousty, ", ", oignons frits, persil", "sauce curry", "sauce blanche", ", sauce piquante", ", sauce sucrée"
 OLD_DESC = [_r + x + _e for x in (_c+_h+_w, _c+_h, _c+_w, _c, _b+_w+_h, _b+_h, _b+_w, _b)]
 sessions, hits = {}, {}
+# Liste trouvée dans des sources publiques, NON confirmée par l'entreprise : chaque établissement est créé
+# « non vérifié » et désactivé. Seules les coordonnées fournies ou calculables (Plus Codes) sont renseignées.
+SEED = (  # wilaya, ville, nom, adresse, lat, lng
+    ("09 Blida", "Blida", "Blida", "50 Boulevard Mohamed Boudiaf", None, None),
+    ("13 Tlemcen", "Mansourah", "Tlemcen Mansourah", "Mansourah, Tlemcen", 34.888775, -1.339337),
+    ("16 Alger", "Bab Ezzouar", "Bab Ezzouar", "Route de Dar El Beida", None, None),
+    ("16 Alger", "Chéraga", "Chéraga", "Lot 09, N°67, Route de Ouled Fayet", None, None),
+    ("16 Alger", "Dély Ibrahim", "Dély Ibrahim", "108 Bois des Cars 2", None, None),
+    ("16 Alger", "Draria", "Draria", "PX7W+H4Q, Draria", 36.713963, 2.995359),
+    ("16 Alger", "Draria", "El Yasmine", "Les 40 Villas El Yasmine, Draria", None, None),
+    ("16 Alger", "Hydra", "Sidi Yahia", "62 Chemin de Sidi Yahia, Hydra", None, None),
+    ("16 Alger", "Mohammadia", "Les Bananiers", "Les Bananiers, Mohammadia", None, None),
+    ("21 Skikda", "Skikda", "Skikda", "VWM5+72H, Skikda", 36.883187, 6.907609),
+    ("22 Sidi Bel Abbès", "Sidi Bel Abbès", "Sidi Bel Abbès", "6 Rue de Medine", None, None),
+    ("23 Annaba", "Annaba", "Annaba", "Boulevard Rizzi Amor, local n° 2", None, None),
+    ("31 Oran", "Oran", "Maraval", "Rue Hamamouche Abed, Maraval", None, None),
+    ("35 Boumerdès", "Boumerdès", "Boumerdès", "Boulevard des Martyrs", None, None),
+)
 
 
 class Err(Exception):
@@ -63,7 +83,8 @@ def init():
             """CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
                role TEXT NOT NULL, branch_id INTEGER, perm_products INTEGER DEFAULT 1, perm_orders INTEGER DEFAULT 1, active INTEGER DEFAULT 1)"""):
             c.execute(sql)
-        added = {"products": ("category TEXT DEFAULT 'plat'", "branch_id INTEGER", "description TEXT DEFAULT ''", "crop INTEGER DEFAULT 0"),
+        added = {"branches": ("wilaya TEXT DEFAULT ''", "city TEXT DEFAULT ''", "active INTEGER DEFAULT 1", "verified INTEGER DEFAULT 1"),
+                 "products": ("category TEXT DEFAULT 'plat'", "branch_id INTEGER", "description TEXT DEFAULT ''", "crop INTEGER DEFAULT 0"),
                  "orders": ("gps TEXT DEFAULT ''", "branch_id INTEGER", "code TEXT", "token TEXT", "area TEXT DEFAULT ''",
                             "fee INTEGER DEFAULT 0", "reason TEXT DEFAULT ''", "updated TEXT")}
         for table, cols in added.items():
@@ -74,6 +95,11 @@ def init():
         c.execute("INSERT OR IGNORE INTO settings VALUES('currency','DA')")
         c.execute("UPDATE settings SET value='DA' WHERE key='currency' AND value='€'")
         if legacy: migrate(c)
+        if not c.execute("SELECT 1 FROM settings WHERE key='branches_seeded'").fetchone():
+            for row in SEED:
+                if not c.execute("SELECT 1 FROM branches WHERE name=?", (row[2],)).fetchone():
+                    c.execute("INSERT INTO branches(wilaya,city,name,address,lat,lng,active,verified) VALUES(?,?,?,?,?,?,0,0)", row)
+            c.execute("INSERT INTO settings VALUES('branches_seeded','1')")
         c.execute("PRAGMA user_version=2")
 
 
@@ -155,24 +181,25 @@ def km(a, b):
     return 12742 * math.asin(math.sqrt(h))
 
 def public_branch(b):
-    return {**{k: b[k] for k in ("id", "name", "address", "phone", "whatsapp", "hours", "lat", "lng", "open_time", "close_time", "delivery_fee")},
+    return {**{k: b[k] for k in ("id", "name", "wilaya", "city", "address", "phone", "whatsapp", "hours", "lat", "lng", "open_time", "close_time", "delivery_fee")},
             "isopen": is_open(b), "delivery": bool(b["delivery"])}
 
-def live_branches(c): return c.execute("SELECT * FROM branches WHERE deleted=0 ORDER BY id").fetchall()
+def live_branches(c): return c.execute("SELECT * FROM branches WHERE deleted=0 ORDER BY wilaya, city, name, id").fetchall()
+def public_branches(c): return [b for b in live_branches(c) if b["active"] and b["verified"]]
 
 def route(c, pt, area):
     """Choisit l'établissement de livraison : la zone doit couvrir le client ; ensuite le plus proche parmi ceux capables de servir."""
     if not pt and not area: raise Err("location_required")
     covering = []
-    for b in live_branches(c):
-        if not b["delivery"]: continue
+    for b in public_branches(c):
+        if not b["delivery"] or b["lat"] is None: continue   # jamais de livraison sans position vérifiée
         zones = json.loads(b["zones"])
         if any(inside(pt, z["points"]) if pt else z["name"].casefold() == area.casefold() for z in zones): covering.append(b)
     if not covering: raise Err("no_delivery", 404)
     able = [b for b in covering if is_open(b) and c.execute(
         "SELECT 1 FROM products WHERE branch_id=? AND available=1 AND price IS NOT NULL", (b["id"],)).fetchone()]
     if not able: raise Err("closed", 409)
-    return min(able, key=lambda b: km(pt, (b["lat"], b["lng"])) if pt and b["lat"] is not None else float("inf"))
+    return min(able, key=lambda b: km(pt, (b["lat"], b["lng"])) if pt else 0)
 
 def new_code():
     return "".join(secrets.choice("23456789ABCDEFGHJKMNPQRSTUVWXYZ") for _ in range(8))
@@ -199,7 +226,7 @@ def create_order(d):
             fee = b["delivery_fee"] or 0
         else:
             address = ""
-            b = c.execute("SELECT * FROM branches WHERE id=? AND deleted=0", (bid,)).fetchone()
+            b = c.execute("SELECT * FROM branches WHERE id=? AND deleted=0 AND active=1 AND verified=1", (bid,)).fetchone()
             if not b: raise Err("not_found", 404)
             if not is_open(b): raise Err("closed", 409)
         lines, total, seen = [], fee, set()
@@ -271,7 +298,7 @@ def staff_branch(c, user, wanted):
     """Un employé ne choisit jamais son établissement : il vient de son compte."""
     bid = user["branch_id"] if user["role"] == "worker" else wanted
     if user["role"] == "manager" and bid in (None, ""):
-        first = c.execute("SELECT id FROM branches WHERE deleted=0 ORDER BY id").fetchone()
+        first = c.execute("SELECT id FROM branches WHERE deleted=0 ORDER BY active DESC, id").fetchone()
         return first["id"] if first else None
     bid = integer(bid)
     if not c.execute("SELECT 1 FROM branches WHERE id=? AND deleted=0", (bid,)).fetchone(): raise Err("not_found", 404)
@@ -311,8 +338,10 @@ def save_branch(c, d):
     pt = point(d.get("lat"), d.get("lng")) or (None, None)
     values = (name, text(d, "address", 200), text(d, "phone", 30), text(d, "whatsapp", 30), text(d, "hours", 100), *pt,
               json.dumps(clean_zones(d.get("zones", []))), cents(d.get("delivery_fee")), int(bool(d.get("open"))),
-              int(bool(d.get("delivery"))), d["open_time"], d["close_time"])
-    cols = "name,address,phone,whatsapp,hours,lat,lng,zones,delivery_fee,open,delivery,open_time,close_time".split(",")
+              int(bool(d.get("delivery"))), d["open_time"], d["close_time"],
+              text(d, "wilaya", 60), text(d, "city", 60), int(bool(d.get("active", True))), int(bool(d.get("verified", True))))
+    if values[-2] and not values[-1]: raise Err("verify_first")
+    cols = "name,address,phone,whatsapp,hours,lat,lng,zones,delivery_fee,open,delivery,open_time,close_time,wilaya,city,active,verified".split(",")
     if d.get("id"):
         if not c.execute(f"UPDATE branches SET {','.join(k+'=?' for k in cols)} WHERE id=? AND deleted=0",
                          (*values, integer(d["id"]))).rowcount: raise Err("not_found", 404)
@@ -375,7 +404,7 @@ def manager_view(c, query):
         coalesce(sum(CASE WHEN o.status=? THEN o.total END),0) AS revenue,
         count(DISTINCT o.phone) AS customers
         FROM branches b LEFT JOIN orders o ON o.branch_id=b.id AND o.created>=?
-        GROUP BY b.id HAVING b.deleted=0 OR count(o.id)>0 ORDER BY revenue DESC, b.id""", (DONE, REJECTED, DONE, since))]
+        GROUP BY b.id HAVING (b.deleted=0 AND b.active=1) OR count(o.id)>0 ORDER BY revenue DESC, b.id""", (DONE, REJECTED, DONE, since))]
     where, args = ["created>=?"], [since]
     if query.get("branch"): where.append("branch_id=?"); args.append(integer(query["branch"]))
     orders = [order_row(r) for r in c.execute(f"SELECT * FROM orders WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT 200", args)]
@@ -425,7 +454,11 @@ class H(BaseHTTPRequestHandler):
         if not isinstance(d, dict): raise Err("invalid")
         return d
 
-    def ip(self): return self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[-1].strip()
+    def ip(self):
+        chain = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")
+        if os.environ.get("RENDER"):   # Render place le visiteur en premier ; derrière, ses propres relais
+            return (self.headers.get("CF-Connecting-IP") or chain[0]).strip()
+        return chain[-1].strip()
 
     def handle_errors(self, fn):
         try: fn()
@@ -438,22 +471,31 @@ class H(BaseHTTPRequestHandler):
     def get(self):
         p, _, qs = self.path.partition("?")
         query = {k: v[0] for k, v in parse_qs(qs).items()}
-        if p == "/": return self.page("index.html")
+        if p == "/": return self.send(200, (ROOT/"index.html").read_bytes().replace(b"STAFFURL", STAFF.encode()), "text/html; charset=utf-8")
         if p == STAFF: return self.page("admin.html")
         if p == MANAGER: return self.send(200, (ROOT/"manager.html").read_bytes().replace(b"STAFFURL", STAFF.encode()), "text/html; charset=utf-8")
         if p[1:] in STATIC: return self.page(p[1:], STATIC[p[1:]])
         if p == "/robots.txt": return self.send(200, b"User-agent: *\nDisallow: /api/\n", "text/plain")
         m = re.fullmatch(r"/images/([\w-]+\.(jpg|png|webp))", p)
         if m and (IMG/m[1]).is_file(): return self.send(200, (IMG/m[1]).read_bytes(), TYPES[m[2]], cache="public, max-age=86400")
+        if p == "/api/staff-branches":   # noms et adresses seulement : ne donne aucun accès
+            with db() as c:
+                keys = ("id", "name", "wilaya", "city", "address", "lat", "lng", "verified")
+                return self.send(200, {"branches": [{k: b[k] for k in keys} for b in live_branches(c)]})
+        if p == "/api/catalog":
+            with db() as c:
+                products = [dict(r) for r in c.execute("""SELECT p.id,p.branch_id,p.name,p.price,p.image,p.available,p.category,p.description,p.crop
+                    FROM products p JOIN branches b ON b.id=p.branch_id WHERE b.deleted=0 AND b.active=1 AND b.verified=1 ORDER BY p.id""")]
+                return self.send(200, {"products": products})
         if p == "/api/config":
             with db() as c:
-                rows = live_branches(c)
+                rows = public_branches(c)
                 areas = sorted({z["name"] for b in rows if b["delivery"] for z in json.loads(b["zones"])})
                 currency = c.execute("SELECT value FROM settings WHERE key='currency'").fetchone()[0]
                 return self.send(200, {"branches": [public_branch(b) for b in rows], "areas": areas, "currency": currency})
         if p == "/api/menu":
             with db() as c:
-                b = c.execute("SELECT * FROM branches WHERE id=? AND deleted=0", (integer(query.get("branch")),)).fetchone()
+                b = c.execute("SELECT * FROM branches WHERE id=? AND deleted=0 AND active=1 AND verified=1", (integer(query.get("branch")),)).fetchone()
                 if not b: raise Err("not_found", 404)
                 products = [dict(r) for r in c.execute(
                     "SELECT id,name,price,image,available,category,description,crop FROM products WHERE branch_id=? ORDER BY id", (b["id"],))]
@@ -494,7 +536,8 @@ class H(BaseHTTPRequestHandler):
             username = text(d, "username", 30).lower() or "admin"
             if limited("l"+ip, 10, 600) or limited("u"+username+ip, 6, 600): raise Err("too_many", 429)
             u = check_login(username, str(d.get("password", ""))[:200])
-            if not u: raise Err("bad_login", 401)
+            # Choisir un établissement ne donne aucun droit : le compte doit y être rattaché.
+            if not u or (u["role"] == "worker" and str(d.get("branch_id")) != str(u["branch_id"])): raise Err("bad_login", 401)
             t = secrets.token_urlsafe(32); sessions[t] = (u["id"], time.time() + 43200)
             return self.send(200, {"role": u["role"]}, headers=[("Set-Cookie", self.cookie(t, 43200))])
         if p == "/api/logout":

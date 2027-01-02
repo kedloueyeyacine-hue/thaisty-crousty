@@ -8,11 +8,12 @@
 <section id="v_overview"><select id="period"></select><div id="stats"></div></section>
 <section id="v_branches" hidden><button id="newBranch" data-t="add_branch"></button><div id="blist"></div>
  <form id="bform" class="card" hidden>
-  <label><span data-t="bname"></span><input name="name" required maxlength="60"></label><label><span data-t="baddress"></span><input name="address" maxlength="200"></label>
+  <label><span data-t="bname"></span><input name="name" required maxlength="60"></label><div class="two"><label><span data-t="wilaya"></span><input name="wilaya" maxlength="60"></label><label><span data-t="city"></span><input name="city" maxlength="60"></label></div><label><span data-t="baddress"></span><input name="address" maxlength="200"></label>
   <div class="two"><label><span data-t="phone"></span><input name="phone" type="tel"></label><label><span data-t="wa"></span><input name="whatsapp" type="tel"></label>
   <label><span data-t="open_time"></span><input name="open_time" type="time" required></label><label><span data-t="close_time"></span><input name="close_time" type="time" required></label></div>
   <label><span data-t="hours"></span><input name="hours" maxlength="100"></label><label><span data-t="dfee"></span><input name="delivery_fee" inputmode="decimal"></label>
   <label><input type="checkbox" name="open"><span data-t="accepting"></span></label><label><input type="checkbox" name="delivery"><span data-t="deliv_on"></span></label>
+  <label><input type="checkbox" name="verified"><span data-t="verified_box"></span></label><label><input type="checkbox" name="active"><span data-t="active_box"></span></label>
   <p data-t="bloc"></p><button type="button" id="bgps">📍 GPS</button><div id="bmap" class="map"></div><small id="coords" dir="ltr" class="muted"></small>
   <h3 data-t="zones"></h3><div id="zlist"></div><input id="zname" data-ph="zname" maxlength="60">
   <div class="row"><input id="radius" inputmode="decimal" value="3" data-ph="radius" style="width:90px"><button type="button" class="ghost" id="zcircle" data-t="zcircle"></button></div>
@@ -54,7 +55,7 @@ function render(force) {
   paint($('stats'), `<div class="card"><h3>${t('all')}</h3><b>${money(total, D.currency)}</b><div class="muted">${t('n_orders')}: ${sum('orders')} · ${t('delivered')}: ${sum('delivered')} · ${t('rejected')}: ${sum('rejected')}</div><small>${t('revenue')}</small></div>` +
     D.stats.map(s => `<div class="card"><div class="row"><b>${esc(s.name)}${s.deleted ? ' ✕' : ''}</b><b>${money(s.revenue, D.currency)}</b></div><div class="bar" style="width:${s.revenue / max * 100}%"></div>
     <div class="muted">${t('n_orders')}: ${s.orders} · ${t('delivered')}: ${s.delivered} · ${t('rejected')}: ${s.rejected} · ${t('customers')}: ${s.customers} · ${t('average')}: ${money(s.delivered ? Math.round(s.revenue / s.delivered) : 0, D.currency)}</div></div>`).join(''), true);
-  paint($('blist'), D.branches.map(b => `<div class="card"><div class="row"><b>${esc(b.name)}</b><button class="ghost" data-branch="${b.id}">${t('edit')}</button></div><div class="muted">${esc(b.address)}<br>${t('zones')}: ${b.zones.map(z => esc(z.name)).join('، ') || '—'}</div>
+  paint($('blist'), D.branches.map(b => `<div class="card"><div class="row"><b>${esc(b.name)}</b>${b.verified ? '' : `<span class="badge">${t('unverified')}</span>`}<span class="badge ${b.active ? 'on' : 'off'}">${b.active ? '✓' : t('disabled')}</span><button class="ghost" data-branch="${b.id}">${t('edit')}</button></div><div class="muted"><bdi>${esc(b.wilaya)}</bdi> · <bdi>${esc(b.city)}</bdi><br><bdi>${esc(b.address)}</bdi><br>${b.lat == null ? t('no_location') + '<br>' : ''}${t('zones')}: ${b.zones.map(z => esc(z.name)).join('، ') || '—'}</div>
     ${b.zones.length ? '' : `<div class="msg">${t('no_zone')}</div>`}<a class="btn ghost" href="STAFFURL?branch=${b.id}" data-staff="${b.id}">${t('manage_products')}</a></div>`).join(''), force);
   paint($('ulist'), D.users.map(u => `<div class="card row"><span><b dir="ltr">${esc(u.username)}</b> · ${t(u.role)}${u.role === 'worker' ? ' · ' + esc(names[u.branch_id] || '—') : ''} ${u.active ? '' : '<span class="badge off">✕</span>'}</span><button class="ghost" data-user="${u.id}">${t('edit')}</button></div>`).join(''), force);
   paint($('orders'), D.orders.map(o => orderCard(o, names[o.branch_id])).join('') || `<p class="muted">${t('no_orders')}</p>`, force);
@@ -68,10 +69,11 @@ function paintMap() {
 }
 function editBranch(b) {
   bform.reset(); bform.hidden = false; bform.dataset.id = b?.id || '';
-  for (const k of ['name', 'address', 'phone', 'whatsapp', 'hours']) bform.elements[k].value = b?.[k] || '';
+  for (const k of ['name', 'wilaya', 'city', 'address', 'phone', 'whatsapp', 'hours']) bform.elements[k].value = b?.[k] || '';
   bform.elements.open_time.value = b?.open_time || '11:00'; bform.elements.close_time.value = b?.close_time || '00:00';
   bform.elements.delivery_fee.value = b?.delivery_fee == null ? '' : b.delivery_fee / 100;
   bform.elements.open.checked = b ? !!b.open : true; bform.elements.delivery.checked = b ? !!b.delivery : true;
+  bform.elements.verified.checked = b ? !!b.verified : false; bform.elements.active.checked = b ? !!b.active : false;
   pos = b && b.lat != null ? [b.lat, b.lng] : null; zones = b ? structuredClone(b.zones) : []; drawing = null;
   $('bdelete').hidden = !b; delete $('bdelete').dataset.sure; $('bdelete').textContent = t('del_branch'); $('zname').value = '';
   if (pos) map.view(pos, 13); paintMap(); bform.scrollIntoView();
@@ -94,7 +96,7 @@ async function act(fn) { try { await fn(); document.activeElement?.blur(); await
 bform.onsubmit = async e => {
   e.preventDefault(); const el = bform.elements, v = Object.fromEntries(new FormData(bform));
   if (drawing) return toast(t('zhelp'));
-  if (await act(() => api('/api/manager/branch', { ...v, id: +bform.dataset.id || null, open: el.open.checked, delivery: el.delivery.checked, lat: pos?.[0], lng: pos?.[1], zones }))) bform.hidden = true;
+  if (await act(() => api('/api/manager/branch', { ...v, id: +bform.dataset.id || null, open: el.open.checked, verified: el.verified.checked, active: el.active.checked, delivery: el.delivery.checked, lat: pos?.[0], lng: pos?.[1], zones }))) bform.hidden = true;
 };
 $('newBranch').onclick = () => editBranch(null); $('bcancel').onclick = () => bform.hidden = true;
 $('bdelete').onclick = async () => { const b = $('bdelete'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = t('sure'); return; } if (await act(() => api('/api/manager/branch-delete', { id: +bform.dataset.id }))) bform.hidden = true; };

@@ -1,8 +1,8 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0c0a09">
-<title>Thaisty Crousty</title><meta name="description" content="Thaisty Crousty : commandez en ligne, livraison ou retrait, paiement en espèces. اطلب من Thaisty Crousty: توصيل أو استلام، والدفع نقداً."><link rel="icon" href="/logo.svg"><link rel="apple-touch-icon" href="/icon-192.png">
+<title>Thaisty Crousty</title><meta name="description" content="Thaisty Crousty : commandez en ligne, livraison ou retrait, paiement en espèces. اطلب من Thaisty Crousty: توصيل أو استلام، والدفع نقداً."><link rel="icon" href="/logo.svg"><link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Thaisty Crousty">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Cairo:wght@500;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/app.css">
 <style>
-.hero{background:var(--orange);color:var(--bg);padding:26px 5%}.hero h1{font-size:clamp(2.2rem,10vw,5rem);margin:0}.hero p{margin:4px 0;font-weight:800}
+.hero{background:var(--orange);color:var(--bg);padding:26px 5%}.hero button{background:var(--bg);color:#fff;margin-top:8px}.hero h1{font-size:clamp(2.2rem,10vw,5rem);margin:0}.hero p{margin:4px 0;font-weight:800}
 .choice{display:grid;grid-template-columns:1fr 1fr;gap:12px}.choice button{min-height:90px;border-radius:20px;background:var(--card);color:var(--text);border:2px solid var(--line)}.choice button[aria-pressed=true]{border-color:var(--orange);background:#2b1e12}
 article{background:#000;border-radius:20px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column}
 .pic{aspect-ratio:1;display:grid;place-items:center;overflow:hidden;position:relative;color:var(--orange);font-weight:800;text-align:center}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -14,109 +14,132 @@ footer{background:#000;padding:28px 5%;white-space:pre-line;color:var(--muted)}
 #bar{position:sticky;bottom:10px;width:100%;margin-top:14px}
 </style></head><body>
 <header><img src="/logo.svg" alt="Thaisty Crousty"><button class="ghost" id="lang"></button><button class="ghost" id="openTrack" data-t="track"></button><button id="openCart"><span data-t="cart"></span> (<span id="count">0</span>)</button></header>
-<section class="hero"><h1 dir="ltr">THAISTY CROUSTY</h1><p data-t="slogan"></p></section>
+<section class="hero"><h1 dir="ltr">THAISTY CROUSTY</h1><p data-t="slogan"></p><button id="install" hidden>📲 <span data-t="install"></span></button></section>
 <main>
-<section id="start"><h2 data-t="how"></h2>
- <div class="choice"><button id="bDel" aria-pressed="false">🛵<br><span data-t="delivery"></span></button><button id="bPick" aria-pressed="false">🥡<br><span data-t="pickup"></span></button></div>
- <div id="delPanel" class="card" hidden>
-  <button id="gps">📍 <span data-t="gps"></span></button><p id="gpsmsg" class="msg" role="status"></p>
-  <p class="muted" data-t="onmap"></p><div id="map" class="map"></div><button id="confirmLoc" disabled data-t="confirm_loc"></button>
-  <div id="manual"><hr><label for="area" data-t="manual"></label><select id="area"></select><small class="muted" data-t="not_listed"></small></div>
-  <p id="locmsg" class="msg" role="alert"></p></div>
- <div id="pickPanel" hidden></div>
-</section>
-<section id="shop" hidden>
- <div class="card row"><div id="where"></div><button class="ghost" id="change" data-t="change"></button></div>
  <nav class="tabs" role="tablist"><button role="tab" id="tabFood" data-t="food" aria-selected="true"></button><button role="tab" id="tabDrink" data-t="drinks" aria-selected="false"></button></nav>
  <section id="food"><h2 data-t="food"></h2><div class="grid"></div></section>
  <section id="drinks" hidden><h2 data-t="drinks"></h2><div class="grid"></div></section>
  <button id="bar" hidden></button>
-</section>
-</main><footer id="foot"></footer>
+</main><footer><div id="foot"></div><p><a href="STAFFURL" data-t="staff_link" style="color:var(--muted)"></a></p></footer>
 
-<dialog id="cartDlg"><div class="row"><h2 data-t="cart_title"></h2><button class="ghost" data-close aria-label="✕">✕</button></div><div id="lines"></div>
-<form id="form"><input name="name" data-ph="name" required minlength="2" autocomplete="name"><input name="phone" type="tel" dir="auto" data-ph="phone" required autocomplete="tel">
+<dialog id="cartDlg"><div class="row"><h2 data-t="cart_title"></h2><button class="ghost" data-close aria-label="✕">✕</button></div>
+<div id="lines"></div><h3 id="total"></h3><p class="muted" id="priceNote" data-t="price_note"></p>
+<button id="checkout" data-t="checkout"></button>
+<div id="start" hidden><hr><h3 data-t="how"></h3>
+ <div class="choice"><button type="button" id="bDel" aria-pressed="false">🛵<br><span data-t="delivery"></span></button><button type="button" id="bPick" aria-pressed="false">🥡<br><span data-t="pickup"></span></button></div>
+ <div id="delPanel" class="card" hidden>
+  <button type="button" id="gps">📍 <span data-t="gps"></span></button><p id="gpsmsg" class="msg" role="status"></p>
+  <p class="muted" data-t="onmap"></p><div id="map" class="map"></div><button type="button" id="confirmLoc" disabled data-t="confirm_loc"></button>
+  <div id="manual"><hr><label for="area" data-t="manual"></label><select id="area"></select><small class="muted" data-t="not_listed"></small></div></div>
+ <div id="pickPanel" hidden></div><p id="locmsg" class="msg" role="alert"></p></div>
+<form id="form" hidden><hr><h3 data-t="review"></h3><div class="card row"><div id="where"></div><button type="button" class="ghost" id="change" data-t="change"></button></div>
+<input name="name" data-ph="name" required minlength="2" autocomplete="name"><input name="phone" type="tel" dir="auto" data-ph="phone" required autocomplete="tel">
 <input name="address" id="address" data-ph="address" maxlength="200" hidden><textarea name="note" data-ph="note" maxlength="300"></textarea>
-<h3 id="total"></h3><p class="muted">💵 <span data-t="cash"></span></p><button id="send" data-t="order"></button><p id="msg" class="msg" role="alert"></p></form></dialog>
+<h3 id="total2"></h3><p class="muted">💵 <span data-t="cash"></span></p><button id="send" data-t="order"></button><p id="msg" class="msg" role="alert"></p></form></dialog>
+
+<dialog id="iosDlg"><div class="row"><h2 data-t="ios_title"></h2><button class="ghost" data-close aria-label="✕">✕</button></div><ol><li data-t="ios1"></li><li data-t="ios2"></li><li data-t="ios3"></li><li data-t="ios4"></li></ol></dialog>
 
 <dialog id="trackDlg"><div class="row"><h2 data-t="track"></h2><button class="ghost" data-close aria-label="✕">✕</button></div><div id="trackView"></div>
 <form id="trackForm"><input name="code" data-ph="code" required maxlength="12" dir="ltr" autocapitalize="characters"><input name="phone" type="tel" data-ph="phone" required><button data-t="track_btn"></button><p id="trackMsg" class="msg" role="alert"></p></form><div id="mine"></div></dialog>
 
 <script src="/common.js"></script><script src="/map.js"></script>
 <script>
-let C = { branches: [], areas: [], currency: 'DA' }, M = null, menuJson = '', cart = store.get('cart', { branch: null, items: {} });
-let order = { mode: null, branch: null, pos: null, area: '' }, pending = null, current = null, last = null, wa = '';
+let C = { branches: [], areas: [], currency: 'DA' }, P = [], snapshot = '', cart = store.get('cart2', {}), current = null, last = null, wa = '';
+let order = { mode: null, branch: null, pos: null, area: '' }, pending = null;
 const map = MiniMap($('map'), { onTap: (a, b) => setPos(a, b) });
-const products = () => M ? M.products : [];
-const buyable = p => p && p.price != null && p.available;
+const catOf = p => p.category === 'boisson' ? 'boisson' : 'plat';
+const keyOf = p => catOf(p) + '|' + p.name.trim().toLowerCase();
+const buyable = p => !!p && p.price != null && !!p.available;
+// Avant le choix du restaurant, le menu réunit les articles de tous les restaurants actifs (un article par nom).
+function menu() {
+  const m = new Map();
+  for (const p of P) {
+    const k = keyOf(p), e = m.get(k) || { key: k, name: p.name, cat: catOf(p), image: null, crop: 0, description: '', prices: [], any: false };
+    if (!e.image && p.image) { e.image = p.image; e.crop = p.crop; }
+    e.description ||= p.description;
+    if (buyable(p)) e.prices.push(p.price);
+    m.set(k, e);
+  }
+  for (const e of m.values()) { const all = e.prices.length ? e.prices : P.filter(p => keyOf(p) === e.key && p.price != null).map(p => p.price);
+    e.price = all.length ? Math.min(...all) : null; e.varies = new Set(all).size > 1; e.any = !!e.prices.length; }
+  return m;
+}
+// L'article tel que le restaurant choisi le vend (prix et disponibilité réels).
+const inBranch = key => { const list = P.filter(p => p.branch_id === order.branch && keyOf(p) === key); return list.find(buyable) || list[0]; };
+const branchOf = () => C.branches.find(b => b.id === order.branch);
 
-async function loadConfig() { C = await api('/api/config'); render(); }
+async function loadData(force) {
+  const [c, d] = await Promise.all([api('/api/config'), api('/api/catalog')]), j = JSON.stringify([c, d]);
+  if (!force && j === snapshot) return;
+  snapshot = j; C = c; P = d.products;
+  if (order.branch && !branchOf()) clearBranch();
+  render();
+}
 function render() {
   $('area').innerHTML = `<option value="">${esc(t('choose_area'))}</option>` + C.areas.map(a => `<option ${a === order.area ? 'selected' : ''}>${esc(a)}</option>`).join('');
   $('manual').hidden = !C.areas.length;
   $('pickPanel').innerHTML = C.branches.map(b => `<div class="card"><div class="row"><h3>${esc(b.name)}</h3><span class="badge ${b.isopen ? 'on' : 'off'}">${t(b.isopen ? 'open' : 'shut')}</span></div>
-    <div class="muted">${esc(b.address)} · <bdi>${b.open_time} - ${b.close_time}</bdi></div><div class="row">
-    <button data-pick="${b.id}">${t('choose')}</button>${b.lat != null ? `<a class="btn ghost" target="_blank" rel="noopener" href="${mapsLink(b.lat, b.lng)}">📍 ${t('directions')}</a>` : ''}</div></div>`).join('') || `<p>${t('no_branches')}</p>`;
+    <div class="muted"><bdi>${esc(b.wilaya)}</bdi> · <bdi>${esc(b.address)}</bdi> · <bdi>${b.open_time} - ${b.close_time}</bdi></div><div class="row">
+    <button type="button" data-pick="${b.id}">${t('choose')}</button>${b.lat != null ? `<a class="btn ghost" target="_blank" rel="noopener" href="${mapsLink(b.lat, b.lng)}">📍 ${t('directions')}</a>` : ''}</div></div>`).join('') || `<p>${t('no_branches')}</p>`;
   $('foot').textContent = ['THAISTY CROUSTY', ...C.branches.map(b => [b.name, b.address, b.phone, b.hours].filter(Boolean).join(' · '))].join('\n');
-  renderShop(); renderCart(); renderTrack();
+  renderMenu(); renderCart(); renderTrack();
 }
-function renderShop() {
-  const ready = !!(M && order.branch);
-  $('shop').hidden = !ready; $('start').hidden = ready;
-  if (!ready) return;
-  const b = M.branch;
-  $('where').innerHTML = `<b>${esc(b.name)}</b> <span class="badge ${b.isopen ? 'on' : 'off'}">${t(b.isopen ? 'open' : 'shut')}</span><br><span class="muted">${t(order.mode === 'livraison' ? 'delivery' : 'pickup')} · ${esc(order.mode === 'livraison' ? (order.area || '') : b.address)}</span>` +
-    (order.mode === 'emporter' && b.lat != null ? `<br><a class="btn ghost" target="_blank" rel="noopener" href="${mapsLink(b.lat, b.lng)}">📍 ${t('directions')}</a>` : '');
+function renderMenu() {
+  const items = [...menu().values()];
   for (const [id, cat] of [['food', 'plat'], ['drinks', 'boisson']]) {
-    const list = products().filter(p => (p.category === 'boisson' ? 'boisson' : 'plat') === cat);
-    $(id).querySelector('.grid').innerHTML = list.map(p => `<article><div class="pic${p.crop ? ' crop' : ''}">${p.image ? `<img src="/images/${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">` : esc(p.name)}</div>
+    $(id).querySelector('.grid').innerHTML = items.filter(p => p.cat === cat).map(p => `<article><div class="pic${p.crop ? ' crop' : ''}">${p.image ? `<img src="/images/${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">` : esc(p.name)}</div>
       <div class="info"><h3><bdi>${esc(p.name)}</bdi></h3>${p.description ? `<small class="muted" dir="auto">${esc(p.description)}</small>` : ''}
-      <div class="row"><b>${p.price == null ? t('soon') : money(p.price, C.currency)}</b><button data-add="${p.id}" ${buyable(p) ? '' : 'disabled'}>${t(p.available ? 'add' : 'soldout')}</button></div></div></article>`).join('') || `<p class="muted">${t('empty_section')}</p>`;
+      <div class="row"><b>${p.price == null ? t('soon') : (p.varies ? t('from') + ' ' : '') + money(p.price, C.currency)}</b><button data-add="${esc(p.key)}" ${p.any ? '' : 'disabled'}>${t(p.any || p.price == null ? 'add' : 'soldout')}</button></div></div></article>`).join('') || `<p class="muted">${t('empty_section')}</p>`;
   }
 }
 function totals() {
-  let sum = 0, n = 0;
-  for (const [id, q] of Object.entries(cart.items)) { const p = products().find(p => p.id == id); if (p) { sum += p.price * q; n += q; } }
-  const fee = order.mode === 'livraison' && n ? M?.branch.delivery_fee : 0;
-  return { sum, n, fee, total: sum + (fee || 0) };
+  const m = menu(); let sum = 0, n = 0, missing = 0, varies = false;
+  for (const [k, q] of Object.entries(cart)) {
+    const p = order.branch ? inBranch(k) : null;
+    n += q;
+    if (order.branch) { if (buyable(p)) sum += p.price * q; else missing++; }
+    else { sum += (m.get(k).price || 0) * q; varies ||= m.get(k).varies; }
+  }
+  const fee = order.mode === 'livraison' && n ? branchOf()?.delivery_fee : 0;
+  return { sum, n, fee, missing, varies, total: sum + (fee || 0) };
 }
 function renderCart() {
-  if (M) for (const id in cart.items) if (!buyable(products().find(p => p.id == id))) delete cart.items[id];
-  const { n, fee, total } = totals(), liv = order.mode === 'livraison';
-  $('lines').innerHTML = M && n ? Object.entries(cart.items).map(([id, q]) => { const p = products().find(p => p.id == id);
-    return `<div class="row"><span><bdi>${esc(p.name)}</bdi><br><b>${money(p.price * q, C.currency)}</b></span><span dir="ltr"><button type="button" class="ghost" data-id="${id}" data-d="-1">−</button> ${q} <button type="button" class="ghost" data-id="${id}" data-d="1">+</button> <button type="button" class="danger" data-id="${id}" data-d="0" aria-label="${t('remove')}">🗑</button></span></div>`; }).join('') : `<p>${t('empty_cart')}</p>`;
-  $('count').textContent = M ? n : Object.values(cart.items).reduce((a, b) => a + b, 0);
+  const m = menu();
+  for (const k in cart) if (!m.has(k)) delete cart[k];
+  const { n, fee, total, missing, varies } = totals(), b = branchOf(), liv = order.mode === 'livraison';
+  $('lines').innerHTML = n ? Object.entries(cart).map(([k, q]) => { const e = m.get(k), p = b ? inBranch(k) : null, bad = b && !buyable(p), price = b ? p?.price : e.price;
+    return `<div class="row"><span><bdi>${esc(e.name)}</bdi><br>${bad ? `<span class="msg">${t('not_here')}</span>` : `<b>${money((price || 0) * q, C.currency)}</b>`}</span><span dir="ltr"><button type="button" class="ghost" data-id="${esc(k)}" data-d="-1">−</button> ${q} <button type="button" class="ghost" data-id="${esc(k)}" data-d="1">+</button> <button type="button" class="danger" data-id="${esc(k)}" data-d="0" aria-label="${t('remove')}">🗑</button></span></div>`; }).join('') : `<p>${t('empty_cart')}</p>`;
+  const line = `${t('total')}: ${money(total, C.currency)}` + (liv && b && n ? (fee == null ? ' ' + t('fee_tbc') : fee ? ` (${t('fee')}: ${money(fee, C.currency)})` : '') : '');
+  $('total').textContent = $('total2').textContent = line; $('total').hidden = !!b;
+  $('priceNote').hidden = !!b || !varies;
+  $('count').textContent = n;
+  if (!n) { $('start').hidden = true; }
+  $('checkout').hidden = !n || !!b || !$('start').hidden;
+  $('form').hidden = !b || !n;
+  if (b) $('where').innerHTML = `<small class="muted">${t('your_branch')}</small><br><b>${esc(b.name)}</b> <span class="badge ${b.isopen ? 'on' : 'off'}">${t(b.isopen ? 'open' : 'shut')}</span><br><span class="muted">${t(liv ? 'delivery' : 'pickup')}${(liv ? order.area : b.address) ? ' · <bdi>' + esc(liv ? order.area : b.address) + '</bdi>' : ''}</span>` +
+    (!liv && b.lat != null ? `<br><a class="btn ghost" target="_blank" rel="noopener" href="${mapsLink(b.lat, b.lng)}">📍 ${t('directions')}</a>` : '');
   $('address').hidden = !liv; $('address').required = liv && !order.pos;
-  $('total').textContent = `${t('total')}: ${money(total, C.currency)}` + (liv && n ? (fee == null ? ' ' + t('fee_tbc') : fee ? ` (${t('fee')}: ${money(fee, C.currency)})` : '') : '');
-  $('send').disabled = !n || !M?.branch.isopen;
+  $('send').disabled = !n || !b?.isopen || !!missing;
   $('bar').hidden = !n; $('bar').textContent = `${t('cart')} (${n}) · ${money(total, C.currency)}`;
-  store.set('cart', cart);
+  store.set('cart2', cart);
 }
-async function loadMenu(force) {
-  if (!order.branch) return;
-  const d = await api('/api/menu?branch=' + order.branch), j = JSON.stringify(d);
-  if (force || j !== menuJson) { M = d; menuJson = j; renderShop(); renderCart(); }
-}
-async function choose(branch, mode) {
-  if (cart.branch && cart.branch !== branch && Object.keys(cart.items).length && !confirm(t('clear_cart'))) return;
-  if (cart.branch !== branch) cart = { branch, items: {} };
-  order.branch = branch; order.mode = mode; await loadMenu(true); $('shop').scrollIntoView();
-}
-function reset() { order.branch = null; M = null; menuJson = ''; renderShop(); renderCart(); loadConfig().catch(() => {}); }
-
+function clearBranch() { order = { mode: null, branch: null, pos: null, area: '' }; $('start').hidden = true; setMode(null); }
 function setMode(mode) {
   order.mode = mode; order.pos = null; order.area = '';
   $('bDel').setAttribute('aria-pressed', mode === 'livraison'); $('bPick').setAttribute('aria-pressed', mode === 'emporter');
   $('delPanel').hidden = mode !== 'livraison'; $('pickPanel').hidden = mode !== 'emporter';
   pending = null; $('confirmLoc').disabled = true; map.show(); $('locmsg').textContent = ''; $('gpsmsg').textContent = ''; $('area').value = '';
 }
+function choose(branch) { order.branch = branch; $('start').hidden = true; renderCart(); }
 function setPos(lat, lng, zoom) { pending = [lat, lng]; map.show([{ at: pending }]); if (zoom) map.view(pending, zoom); $('confirmLoc').disabled = false; $('locmsg').textContent = ''; }
 async function locate(body) {
   $('locmsg').textContent = '';
-  try { const { branch } = await api('/api/locate', body); order.pos = body.lat != null ? [body.lat, body.lng] : null; order.area = body.area || ''; await choose(branch.id, 'livraison'); }
+  try { const { branch } = await api('/api/locate', body); await loadData(); order.pos = body.lat != null ? [body.lat, body.lng] : null; order.area = body.area || ''; choose(branch.id); }
   catch (x) { $('locmsg').textContent = x.message; }
 }
-$('bDel').onclick = () => setMode('livraison'); $('bPick').onclick = () => { setMode('emporter'); loadConfig().catch(x => toast(x.message)); };
+$('checkout').onclick = () => { $('start').hidden = false; $('checkout').hidden = true; loadData().catch(() => {}); $('start').scrollIntoView(); };
+$('change').onclick = () => { clearBranch(); $('start').hidden = false; renderCart(); };
+$('bDel').onclick = () => setMode('livraison'); $('bPick').onclick = () => setMode('emporter');
 $('gps').onclick = () => {
   if (!navigator.geolocation) { $('gpsmsg').textContent = t('gps_fail'); return; }
   $('gpsmsg').textContent = t('searching'); $('gps').disabled = true;
@@ -125,7 +148,6 @@ $('gps').onclick = () => {
 };
 $('confirmLoc').onclick = () => pending && locate({ lat: pending[0], lng: pending[1] });
 $('area').onchange = () => $('area').value && locate({ area: $('area').value });
-$('change').onclick = reset;
 for (const [tab, sec] of [['tabFood', 'food'], ['tabDrink', 'drinks']]) $(tab).onclick = () => {
   $('food').hidden = sec !== 'food'; $('drinks').hidden = sec !== 'drinks';
   $('tabFood').setAttribute('aria-selected', sec === 'food'); $('tabDrink').setAttribute('aria-selected', sec === 'drinks');
@@ -133,9 +155,9 @@ for (const [tab, sec] of [['tabFood', 'food'], ['tabDrink', 'drinks']]) $(tab).o
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.close !== undefined) b.closest('dialog').close();
-  if (b.dataset.pick) choose(+b.dataset.pick, 'emporter').catch(x => toast(x.message));
-  if (b.dataset.add) { const id = b.dataset.add; cart.items[id] = Math.min(50, (cart.items[id] || 0) + 1); renderCart(); toast('✓ ' + t('cart') + ' (' + totals().n + ')'); }
-  if (b.dataset.id) { const id = b.dataset.id, d = +b.dataset.d, q = d ? Math.min(50, cart.items[id] + d) : 0; if (q < 1) delete cart.items[id]; else cart.items[id] = q; renderCart(); }
+  if (b.dataset.pick) choose(+b.dataset.pick);
+  if (b.dataset.add) { const k = b.dataset.add; cart[k] = Math.min(50, (cart[k] || 0) + 1); renderCart(); toast('✓ ' + t('cart') + ' (' + totals().n + ')'); }
+  if (b.dataset.id) { const k = b.dataset.id, d = +b.dataset.d, q = d ? Math.min(50, cart[k] + d) : 0; if (q < 1) delete cart[k]; else cart[k] = q; renderCart(); }
   if (b.dataset.order) { const o = store.get('orders', []).find(o => o.code === b.dataset.order); if (o) follow(o); }
 });
 $('openCart').onclick = $('bar').onclick = () => { $('msg').textContent = ''; renderCart(); $('cartDlg').showModal(); };
@@ -146,17 +168,17 @@ $('form').onsubmit = async e => {
   const f = Object.fromEntries(new FormData(e.target)), { total } = totals();
   try {
     const o = await api('/api/orders', { ...f, mode: order.mode, branch_id: order.branch, expect: total, area: order.area, lat: order.pos?.[0], lng: order.pos?.[1],
-      items: Object.entries(cart.items).map(([id, qty]) => ({ id: +id, qty })) });
+      items: Object.entries(cart).map(([k, qty]) => ({ id: inBranch(k).id, qty })) });
     const msg = [`#${o.code} - THAISTY CROUSTY`, ...o.items.map(i => `${i.qty} x ${i.name}`), `Total : ${money(o.total, o.currency)}`, `${f.name}, ${f.phone}`, order.mode, order.area, f.address || '', order.pos ? mapsLink(...order.pos) : '', f.note || ''].filter(Boolean).join('\n');
     const num = o.branch.whatsapp.replace(/\D/g, '');
     wa = num ? `https://wa.me/${num}?text=${encodeURIComponent(msg)}` : '';
     const ref = { code: o.code, token: o.token };
     store.set('orders', [ref, ...store.get('orders', [])].slice(0, 5));
-    cart = { branch: order.branch, items: {} }; e.target.reset(); $('msg').textContent = ''; renderCart(); $('cartDlg').close();
+    cart = {}; e.target.reset(); $('msg').textContent = ''; clearBranch(); renderCart(); $('cartDlg').close();
     follow(ref, true);
   } catch (x) {
-    $('msg').textContent = x.message; await loadMenu(true).catch(() => {}); $('send').disabled = !totals().n;
-    if (x.code === 'branch_changed' || x.code === 'no_delivery') { $('cartDlg').close(); reset(); $('locmsg').textContent = x.message; }
+    await loadData(true).catch(() => {}); renderCart(); $('msg').textContent = x.message;
+    if (x.code === 'branch_changed' || x.code === 'no_delivery') { clearBranch(); $('start').hidden = false; renderCart(); $('locmsg').textContent = x.message; }
   }
 };
 
@@ -186,11 +208,21 @@ function follow(ref, fresh) { if (!fresh) wa = ''; current = ref; last = null; r
 $('openTrack').onclick = () => { renderTrack(); $('trackDlg').showModal(); const o = store.get('orders', [])[0]; if (!current && o) follow(o); };
 $('trackForm').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); follow({ code: f.code.replace('#', '').trim().toUpperCase(), phone: f.phone }); };
 setInterval(() => { if (!document.hidden && $('trackDlg').open) poll(); }, 4000);
-setInterval(() => { if (!document.hidden) loadMenu().catch(() => {}); }, 10000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if ($('trackDlg').open) poll(); loadMenu().catch(() => {}); } });
+setInterval(() => { if (!document.hidden) loadData().catch(() => {}); }, 10000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if ($('trackDlg').open) poll(); loadData().catch(() => {}); } });
 
-// L'ancienne version installait un service worker : on le retire proprement.
-addEventListener('beforeinstallprompt', e => e.preventDefault());
-navigator.serviceWorker?.getRegistrations().then(r => r.forEach(x => x.unregister())).catch(() => {});
-initLang(render); loadConfig().catch(x => toast(x.message));
+// ---------- installation (PWA) : le bouton n'apparaît que si l'installation est réellement possible ----------
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const iosSafari = ios && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|Instagram|FBAN|FBAV|Line\//.test(navigator.userAgent);
+let deferred = null;
+$('install').hidden = standalone || !iosSafari;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('install').hidden = standalone; });
+addEventListener('appinstalled', () => { deferred = null; $('install').hidden = true; });
+$('install').onclick = async () => {
+  if (!deferred) return $('iosDlg').showModal();
+  const p = deferred; deferred = null; $('install').hidden = true; await p.prompt();
+};
+navigator.serviceWorker?.register('/sw.js').catch(() => {});
+initLang(render); loadData(true).catch(x => toast(x.message));
 </script></body></html>
