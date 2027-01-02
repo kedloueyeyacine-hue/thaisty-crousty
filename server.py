@@ -22,6 +22,9 @@ NEXT = {NEW: (ACCEPTED, REJECTED), ACCEPTED: (PREPARING, REJECTED), PREPARING: (
 # Anciennes descriptions (elles étaient écrites dans index.html) : conservées dans la base.
 _r, _e, _c, _b, _h, _w = "Riz blanc, poulet crousty, ", ", oignons frits, persil", "sauce curry", "sauce blanche", ", sauce piquante", ", sauce sucrée"
 OLD_DESC = [_r + x + _e for x in (_c+_h+_w, _c+_h, _c+_w, _c, _b+_w+_h, _b+_h, _b+_w, _b)]
+# Les huit plats des affiches (1.jpg à 8.jpg). Aucun prix n'a été fourni : « prix bientôt » jusqu'à ce qu'il soit saisi.
+DISHES = [("Crousty " + n, OLD_DESC[i], f"menu-{i+1}.jpg") for i, n in enumerate(
+    ("Curry Mix", "Curry Spicy", "Curry Sweet", "Curry Thai", "Mix", "Spicy", "Sweet", "Classic"))]
 sessions, hits = {}, {}
 # Liste trouvée dans des sources publiques, NON confirmée par l'entreprise : chaque établissement est créé
 # « non vérifié » et désactivé. Seules les coordonnées fournies ou calculables (Plus Codes) sont renseignées.
@@ -100,6 +103,15 @@ def init():
                 if not c.execute("SELECT 1 FROM branches WHERE name=?", (row[2],)).fetchone():
                     c.execute("INSERT INTO branches(wilaya,city,name,address,lat,lng,active,verified) VALUES(?,?,?,?,?,?,0,0)", row)
             c.execute("INSERT INTO settings VALUES('branches_seeded','1')")
+        for i, (_, _, image) in enumerate(DISHES, 1):
+            if (ROOT/f"{i}.jpg").is_file() and not (IMG/image).is_file(): shutil.copy2(ROOT/f"{i}.jpg", IMG/image)
+        if not c.execute("SELECT 1 FROM settings WHERE key='dishes_seeded'").fetchone():
+            for b in c.execute("SELECT id,name FROM branches WHERE deleted=0").fetchall():
+                if b["name"] in {row[2] for row in SEED} and not c.execute("SELECT 1 FROM products WHERE branch_id=?", (b["id"],)).fetchone():
+                    for name, description, image in DISHES:
+                        c.execute("INSERT INTO products(name,price,image,category,description,branch_id,crop) VALUES(?,NULL,?,'plat',?,?,1)",
+                                  (name, image, description, b["id"]))
+            c.execute("INSERT INTO settings VALUES('dishes_seeded','1')")
         c.execute("PRAGMA user_version=2")
 
 
@@ -328,7 +340,7 @@ def save_product(c, user, d):
                             (name, price, category, text(d, "description", 200), bid)).lastrowid}
 
 def remove_image(name):
-    if name and re.fullmatch(r"[\w-]+\.(jpg|png|webp)", name): (IMG / name).unlink(missing_ok=True)
+    if name and not name.startswith("menu-") and re.fullmatch(r"[\w-]+\.(jpg|png|webp)", name): (IMG / name).unlink(missing_ok=True)   # menu-* : photos partagées
 
 def save_branch(c, d):
     name = text(d, "name", 60)
@@ -486,6 +498,9 @@ class H(BaseHTTPRequestHandler):
             with db() as c:
                 products = [dict(r) for r in c.execute("""SELECT p.id,p.branch_id,p.name,p.price,p.image,p.available,p.category,p.description,p.crop
                     FROM products p JOIN branches b ON b.id=p.branch_id WHERE b.deleted=0 AND b.active=1 AND b.verified=1 ORDER BY p.id""")]
+                if not products:   # aucun établissement actif : la carte reste visible, sans prix ni commande
+                    products = [{"id": None, "branch_id": None, "name": n, "price": None, "image": image, "available": 1,
+                                 "category": "plat", "description": d, "crop": 1} for n, d, image in DISHES]
                 return self.send(200, {"products": products})
         if p == "/api/config":
             with db() as c:

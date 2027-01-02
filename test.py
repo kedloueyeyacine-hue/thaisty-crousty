@@ -34,7 +34,7 @@ try:
     for p in ("/", "/gestion", "/direction", "/app.css", "/common.js", "/map.js", "/logo.svg", "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png", "/robots.txt"):
         check("page " + p, anon.call(p)[0] == 200)
     home = anon.call("/")[1].decode()
-    check("application installable, bouton masqué par défaut", 'rel="manifest" href="/manifest.json"' in home and '<button id="install" hidden>' in home and "/gestion" in home)
+    check("application installable, case de téléchargement", 'rel="manifest" href="/manifest.json"' in home and 'id="installBox"' in home and "/gestion" in home)
     check("nouvelle base vide (aucun produit ni établissement)", anon.call("/api/config")[1]["branches"] == [])
     seeded = anon.call("/api/staff-branches")[1]["branches"]
     check("14 établissements pré-remplis, aucun confirmé", len(seeded) == 14 and not any(b["verified"] for b in seeded))
