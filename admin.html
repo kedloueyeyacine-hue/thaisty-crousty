@@ -4,9 +4,10 @@
 <header><b data-t="staff_title"></b><button class="ghost" id="lang"></button><button class="ghost" id="bell" data-t="alerts" hidden></button><button class="ghost" id="logout" data-t="logout" hidden></button></header>
 <main>
 <section id="gate"><h2 data-t="pick_branch"></h2><div id="pickList"></div>
-<form id="login" class="card" hidden><h3 id="chosen"></h3><p class="muted" data-t="admin_hint"></p><input name="username" data-ph="username" autocomplete="username" autocapitalize="none" required><input name="password" type="password" data-ph="secret" autocomplete="current-password" required><div class="row"><button data-t="signin"></button><button type="button" class="ghost" id="other" data-t="other_branch"></button></div></form></section>
+<form id="login" class="card" hidden><h3 id="chosen"></h3><p class="muted" data-t="worker_hint"></p><input name="username" data-ph="username" autocomplete="username" autocapitalize="none" required><input name="password" type="password" data-ph="secret" autocomplete="current-password" required><div class="row"><button data-t="signin"></button><button type="button" class="ghost" id="other" data-t="other_branch"></button></div></form></section>
 <div id="app" hidden>
  <select id="branch" hidden></select><h2 id="bname"></h2><p id="nobranch" data-t="no_branch" hidden></p>
+ <details class="card" id="workerBox" hidden><summary><b data-t="new_worker"></b></summary><form id="worker"><input name="username" data-ph="username" autocapitalize="none" autocomplete="off" required><input name="password" data-ph="secret" autocomplete="off" minlength="8" required><button data-t="save"></button><p class="msg" id="workerMsg" role="status"></p></form></details>
  <div id="work">
   <div class="row" id="switches"><label><input type="checkbox" id="swOpen"><span data-t="accepting"></span></label><label><input type="checkbox" id="swDel"><span data-t="deliv_on"></span></label></div>
   <nav class="tabs" id="main"></nav>
@@ -50,7 +51,7 @@ function render(force) {
   const b = D.branch, u = D.user;
   $('branch').hidden = u.role !== 'manager' || !D.branches.length;
   if (u.role === 'manager') paint($('branch'), D.branches.map(x => `<option value="${x.id}" ${x.id === b?.id ? 'selected' : ''}>${esc(x.name)}</option>`).join(''), force);
-  $('nobranch').hidden = !!b; $('work').hidden = !b; $('bname').textContent = b ? b.name : '';
+  $('workerBox').hidden = u.role !== 'manager' || !b; $('nobranch').hidden = !!b; $('work').hidden = !b; $('bname').textContent = b ? b.name : '';
   if (!b) return;
   $('switches').hidden = !u.perm_orders; $('swOpen').checked = b.open_switch; $('swDel').checked = b.delivery;
   const tabs = [u.perm_orders && ['orders', 'orders'], u.perm_products && ['plat', 'food'], u.perm_products && ['boisson', 'drinks']].filter(Boolean);
@@ -86,7 +87,7 @@ async function act(fn, button) {
   try { await fn(); document.activeElement?.blur(); await load(true); toast(t('saved')); } catch (x) { if (x.status === 401) out(); toast(x.message); }
   if (button) button.disabled = false;
 }
-$('login').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', { ...Object.fromEntries(new FormData(e.target)), branch_id: picked.id }); e.target.reset(); await load(true); } catch (x) { toast(x.message); } };
+$('login').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', { ...Object.fromEntries(new FormData(e.target)), branch_id: picked.id }); e.target.reset(); branch = String(picked.id); await load(true); } catch (x) { toast(x.message); } };
 $('logout').onclick = async () => { await api('/api/logout', {}).catch(() => {}); out(); };
 function beep() { if (!audio) return; audio.resume(); [0, .35, .7].forEach(d => { const o = audio.createOscillator(); o.connect(audio.destination); o.frequency.value = 880; o.start(audio.currentTime + d); o.stop(audio.currentTime + d + .25); }); navigator.vibrate?.(400); }
 $('bell').onclick = () => { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); beep(); toast(t('alerts_on')); };
@@ -109,6 +110,11 @@ document.addEventListener('submit', e => {
 $('add').onsubmit = e => {
   e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)), file = f.elements.file.files[0];
   act(async () => { const { id } = await api('/api/product', { name: v.name, price: v.price, description: v.description, category: tab, branch_id: D.branch.id }); f.reset(); if (file) await upload(id, file); }, e.submitter);
+};
+$('worker').onsubmit = async e => {
+  e.preventDefault(); const f = e.target;
+  try { await api('/api/manager/user', { ...Object.fromEntries(new FormData(f)), role: 'worker', branch_id: D.branch.id, perm_products: true, perm_orders: true, active: true }); f.reset(); $('workerMsg').textContent = t('made'); }
+  catch (x) { $('workerMsg').textContent = x.message; }
 };
 initLang(() => { render(true); gate(); }); load(true).catch(x => toast(x.message));
 setInterval(() => { if (D) load().catch(x => toast(x.message)); }, 4000);
