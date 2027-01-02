@@ -22,7 +22,8 @@ NEXT = {NEW: (ACCEPTED, REJECTED), ACCEPTED: (PREPARING, REJECTED), PREPARING: (
 # Anciennes descriptions (elles étaient écrites dans index.html) : conservées dans la base.
 _r, _e, _c, _b, _h, _w = "Riz blanc, poulet crousty, ", ", oignons frits, persil", "sauce curry", "sauce blanche", ", sauce piquante", ", sauce sucrée"
 OLD_DESC = [_r + x + _e for x in (_c+_h+_w, _c+_h, _c+_w, _c, _b+_w+_h, _b+_h, _b+_w, _b)]
-# Les huit plats des affiches (1.jpg à 8.jpg). Aucun prix n'a été fourni : « prix bientôt » jusqu'à ce qu'il soit saisi.
+# Les huit plats des affiches (1.jpg à 8.jpg), 850 DA chacun (prix donné par le propriétaire).
+DISH_PRICE = 85000
 DISHES = [("Crousty " + n, OLD_DESC[i], f"menu-{i+1}.jpg") for i, n in enumerate(
     ("Curry Mix", "Curry Spicy", "Curry Sweet", "Curry Thai", "Mix", "Spicy", "Sweet", "Classic"))]
 sessions, hits = {}, {}
@@ -109,9 +110,14 @@ def init():
             for b in c.execute("SELECT id,name FROM branches WHERE deleted=0").fetchall():
                 if b["name"] in {row[2] for row in SEED} and not c.execute("SELECT 1 FROM products WHERE branch_id=?", (b["id"],)).fetchone():
                     for name, description, image in DISHES:
-                        c.execute("INSERT INTO products(name,price,image,category,description,branch_id,crop) VALUES(?,NULL,?,'plat',?,?,1)",
-                                  (name, image, description, b["id"]))
+                        c.execute("INSERT INTO products(name,price,image,category,description,branch_id,crop) VALUES(?,?,?,'plat',?,?,1)",
+                                  (name, DISH_PRICE, image, description, b["id"]))
             c.execute("INSERT INTO settings VALUES('dishes_seeded','1')")
+        # Le propriétaire a ouvert les 14 établissements aux commandes et fixé le prix des huit plats.
+        if not c.execute("SELECT 1 FROM settings WHERE key='branches_opened'").fetchone():
+            for row in SEED: c.execute("UPDATE branches SET active=1, verified=1 WHERE name=? AND deleted=0", (row[2],))
+            c.execute("UPDATE products SET price=? WHERE price IS NULL AND image LIKE 'menu-%'", (DISH_PRICE,))
+            c.execute("INSERT INTO settings VALUES('branches_opened','1')")
         c.execute("PRAGMA user_version=2")
 
 
@@ -187,31 +193,18 @@ def inside(pt, poly):
         if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1: hit = not hit
     return hit
 
-def km(a, b):
-    p, q = math.radians(a[0]), math.radians(b[0])
-    h = math.sin((q-p)/2)**2 + math.cos(p)*math.cos(q)*math.sin(math.radians(b[1]-a[1])/2)**2
-    return 12742 * math.asin(math.sqrt(h))
-
 def public_branch(b):
     return {**{k: b[k] for k in ("id", "name", "wilaya", "city", "address", "phone", "whatsapp", "hours", "lat", "lng", "open_time", "close_time", "delivery_fee")},
-            "isopen": is_open(b), "delivery": bool(b["delivery"])}
+            "isopen": is_open(b), "delivery": bool(b["delivery"]),
+            "areas": sorted({z["name"] for z in json.loads(b["zones"])})}
 
 def live_branches(c): return c.execute("SELECT * FROM branches WHERE deleted=0 ORDER BY wilaya, city, name, id").fetchall()
 def public_branches(c): return [b for b in live_branches(c) if b["active"] and b["verified"]]
 
-def route(c, pt, area):
-    """Choisit l'établissement de livraison : la zone doit couvrir le client ; ensuite le plus proche parmi ceux capables de servir."""
-    if not pt and not area: raise Err("location_required")
-    covering = []
-    for b in public_branches(c):
-        if not b["delivery"] or b["lat"] is None: continue   # jamais de livraison sans position vérifiée
-        zones = json.loads(b["zones"])
-        if any(inside(pt, z["points"]) if pt else z["name"].casefold() == area.casefold() for z in zones): covering.append(b)
-    if not covering: raise Err("no_delivery", 404)
-    able = [b for b in covering if is_open(b) and c.execute(
-        "SELECT 1 FROM products WHERE branch_id=? AND available=1 AND price IS NOT NULL", (b["id"],)).fetchone()]
-    if not able: raise Err("closed", 409)
-    return min(able, key=lambda b: km(pt, (b["lat"], b["lng"])) if pt else 0)
+def serves(b, pt, area):
+    """Sans zone définie, l'établissement livre à la position choisie par le client ; sinon ses zones s'appliquent."""
+    zones = json.loads(b["zones"])
+    return not zones or any(inside(pt, z["points"]) if pt else z["name"].casefold() == area.casefold() for z in zones)
 
 def new_code():
     return "".join(secrets.choice("23456789ABCDEFGHJKMNPQRSTUVWXYZ") for _ in range(8))
@@ -230,17 +223,16 @@ def create_order(d):
     bid = integer(d.get("branch_id"))
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
+        b = c.execute("SELECT * FROM branches WHERE id=? AND deleted=0 AND active=1 AND verified=1", (bid,)).fetchone()
+        if not b: raise Err("not_found", 404)
         fee = 0
         if mode == "livraison":
             if not pt and len(address) < 5: raise Err("address_required")
-            b = route(c, pt, area)
-            if b["id"] != bid: raise Err("branch_changed", 409)
+            if not b["delivery"] or not serves(b, pt, area): raise Err("no_delivery", 404)
             fee = b["delivery_fee"] or 0
         else:
             address = ""
-            b = c.execute("SELECT * FROM branches WHERE id=? AND deleted=0 AND active=1 AND verified=1", (bid,)).fetchone()
-            if not b: raise Err("not_found", 404)
-            if not is_open(b): raise Err("closed", 409)
+        if not is_open(b): raise Err("closed", 409)
         lines, total, seen = [], fee, set()
         for it in items:
             if not isinstance(it, dict): raise Err("invalid")
@@ -529,10 +521,6 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/orders":
             if limited("o"+ip, 30, 600): raise Err("too_many", 429)
             return self.send(201, create_order(self.json()))
-        if p == "/api/locate":
-            if limited("g"+ip, 120, 600): raise Err("too_many", 429)
-            d = self.json()
-            with db() as c: return self.send(200, {"branch": public_branch(route(c, point(d.get("lat"), d.get("lng")), text(d, "area", 60)))})
         if p == "/api/track":
             # Seuls les échecs sont comptés. Un jeton secret valide passe toujours (IP partagées sur mobile).
             d = self.json()

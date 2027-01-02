@@ -35,11 +35,11 @@ try:
         check("page " + p, anon.call(p)[0] == 200)
     home = anon.call("/")[1].decode()
     check("application installable, case de téléchargement", 'rel="manifest" href="/manifest.json"' in home and 'id="installBox"' in home and "/gestion" in home)
-    check("nouvelle base vide (aucun produit ni établissement)", anon.call("/api/config")[1]["branches"] == [])
     seeded = anon.call("/api/staff-branches")[1]["branches"]
-    check("14 établissements pré-remplis, aucun confirmé", len(seeded) == 14 and not any(b["verified"] for b in seeded))
+    check("14 établissements ouverts", len(seeded) == 14 and len(anon.call("/api/config")[1]["branches"]) == 14)
+    first = anon.call(f"/api/menu?branch={seeded[0]['id']}")[1]["products"]
+    check("8 plats à 850 DA, aucune boisson", len(first) == 8 and all(p["price"] == 85000 and p["category"] == "plat" for p in first))
     check("seules 3 positions connues", sorted(b["name"] for b in seeded if b["lat"] is not None) == ["Draria", "Skikda", "Tlemcen Mansourah"])
-    check("non vérifiés invisibles pour le client", anon.call(f"/api/menu?branch={seeded[0]['id']}")[0] == 404)
     for p in ("/manifest.json", "/app-192.png", "/app-512.png", "/app-maskable-512.png", "/apple-touch-icon.png"): check("page " + p, anon.call(p)[0] == 200)
     for p in ("/api/staff", "/api/manager"): check("protégé " + p, anon.call(p)[0] == 401)
     check("écriture anonyme refusée", anon.call("/api/product", {"name": "x"})[0] == 401 and anon.call("/api/manager/branch", {})[0] == 401)
@@ -79,23 +79,15 @@ try:
     check("faux fichier refusé", ali.call(f"/api/image/{pa}", b"bonjour", "image/png")[0] == 400)
     check("prix négatif ou infini refusé", all(ali.call("/api/product", {"id": pa, "price": x})[0] == 400 for x in ("-1", "inf", "nan", "abc")))
 
-    L = anon.call("/api/locate", {"lat": 36.751, "lng": 3.051})
-    check("GPS Alger → Alger", L[0] == 200 and L[1]["branch"]["id"] == A)
-    check("GPS Oran → Oran", anon.call("/api/locate", {"lat": 35.701, "lng": -0.631})[1]["branch"]["id"] == B)
-    r = anon.call("/api/locate", {"lat": 36.80, "lng": 3.05}); check("proche mais hors zone → pas de livraison", r == (404, {"error": "no_delivery"}))
-    check("sans GPS : quartier desservi", anon.call("/api/locate", {"area": "es senia"})[1]["branch"]["id"] == B)
-    check("sans GPS : quartier non desservi", anon.call("/api/locate", {"area": "Inconnu"})[0] == 404)
-    C = boss.call("/api/manager/branch", branch("Alger 2", 36.76, 3.06, "Centre", zones=[{"name": "Large", "points": square(36.75, 3.05, .1)}]))[1]["id"]
-    near = lambda: anon.call("/api/locate", {"lat": 36.761, "lng": 3.061})[1]["branch"]["id"]
-    check("sans article disponible, ignoré", near() == A)
-    boss.call("/api/product", {"name": "Plat C", "price": "800", "category": "plat", "branch_id": C})
-    check("deux zones couvrent → le plus proche", near() == C)
-    ck = Who(); ck.login("admin", "test-password-123"); ck.call("/api/switch", {"branch_id": C, "open": False})
-    check("le plus proche fermé → l'autre qui couvre", near() == A)
+    C = boss.call("/api/manager/branch", branch("Libre", 36.76, 3.06, "Centre", zones=[]))[1]["id"]
+    pc = boss.call("/api/product", {"name": "Plat C", "price": "800", "category": "plat", "branch_id": C})[1]["id"]
+    far = {"name": "Client Loin", "phone": "0555 00 00 01", "mode": "livraison", "branch_id": C, "lat": 31.6, "lng": -2.2, "items": [{"id": pc, "qty": 1}]}
+    check("sans zone : livraison à la position choisie", Who().call("/api/orders", far)[0] == 201)
+    check("sans zone : adresse écrite sans GPS", Who().call("/api/orders", dict(far, lat=None, lng=None, address="Rue 5, porte 3"))[0] == 201)
 
     base = {"name": "Client Test", "phone": "0555 12 34 56", "mode": "livraison", "branch_id": A, "lat": 36.751, "lng": 3.051, "items": [{"id": pa, "qty": 2}, {"id": ja, "qty": 1}]}
     def order(**kw): return Who().call("/api/orders", dict(base, **kw))
-    check("mauvais établissement refusé", order(branch_id=B, items=[{"id": pb, "qty": 1}])[1]["error"] == "branch_changed")
+    check("établissement à zones : adresse non desservie", order(branch_id=B, items=[{"id": pb, "qty": 1}])[1]["error"] == "no_delivery")
     check("article d'un autre établissement refusé", order(items=[{"id": pb, "qty": 1}])[0] == 409)
     check("quantités invalides", all(order(items=[{"id": pa, "qty": q}])[0] == 400 for q in (0, -1, 51, 1.5, "2", True)))
     check("hors zone refusé à la commande", order(lat=36.9)[1]["error"] == "no_delivery")
@@ -134,7 +126,7 @@ try:
     one = next(b for b in boss.call("/api/manager")[1]["branches"] if b["id"] == C)
     one.update(delivery_fee="100", active=False, open=True); boss.call("/api/manager/branch", one)
     check("établissement désactivé invisible", all(b["id"] != C for b in anon.call("/api/config")[1]["branches"]))
-    check("catalogue public sans l'établissement désactivé", {p["branch_id"] for p in anon.call("/api/catalog")[1]["products"]} == {A, B})
+    check("catalogue public sans l'établissement désactivé", {p["branch_id"] for p in anon.call("/api/catalog")[1]["products"]} >= {A, B} and C not in {p["branch_id"] for p in anon.call("/api/catalog")[1]["products"]})
 
     m = boss.call("/api/manager?period=today")[1]; st = {s["id"]: s for s in m["stats"]}
     check("statistiques par établissement", st[A]["revenue"] == 200000 and st[A]["orders"] == 2 and st[B]["rejected"] == 1 and st[B]["revenue"] == 0)
@@ -175,13 +167,13 @@ srv = start(data)
 try:
     boss = Who(); boss.login("admin", "test-password-123")
     cfg = Who().call("/api/config")[1]["branches"]
-    check("migration : un établissement avec les anciens réglages", len(cfg) == 1 and cfg[0]["phone"] == "0550000000" and cfg[0]["delivery_fee"] == 15000)
+    check("migration : un établissement avec les anciens réglages", len(cfg) == 15 and (cfg := [b for b in cfg if b["name"] == "Thaisty Crousty"]) and cfg[0]["phone"] == "0550000000" and cfg[0]["delivery_fee"] == 15000)
     items = Who().call(f"/api/menu?branch={cfg[0]['id']}")[1]["products"]
     check("migration : 8 plats, prix, photos, descriptions", len(items) == 8 and all(p["price"] == 85000 and p["crop"] and p["description"] for p in items))
     m = boss.call("/api/manager")[1]
     check("migration : historique conservé", m["orders"][0]["name"] == "Ancien" and m["stats"][0]["revenue"] == 85000)
     check("migration : sauvegarde créée", (Path(data)/"restaurant.db.backup-v1").is_file())
     srv.terminate(); srv.wait(); srv = start(data)
-    check("redémarrage : pas de double migration", len(Who().call("/api/config")[1]["branches"]) == 1)
+    check("redémarrage : pas de double migration", len(Who().call("/api/config")[1]["branches"]) == 15)
 finally: srv.terminate(); srv.wait()
 print(f"\n{count} vérifications réussies")
