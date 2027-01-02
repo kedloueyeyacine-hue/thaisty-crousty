@@ -13,7 +13,7 @@
   <nav class="tabs" id="main"></nav>
   <div id="ordersBox"><nav class="tabs" id="groups"></nav><div id="orders"></div></div>
   <div id="prodBox" hidden>
-   <details class="card"><summary><b data-t="new_item"></b></summary><form id="add"><input name="name" data-ph="pname" maxlength="60" required><input name="price" inputmode="decimal" data-ph="price" required><input name="description" data-ph="desc" maxlength="200">
+   <p class="muted" id="dishNote"></p><details class="card" id="addBox"><summary><b data-t="new_item"></b></summary><form id="add"><input name="name" data-ph="pname" maxlength="60" required><input name="price" inputmode="decimal" data-ph="price" required><input name="description" data-ph="desc" maxlength="200">
    <label><span data-t="photo"></span><input type="file" name="file" accept="image/*"></label><button data-t="save"></button></form></details>
    <div id="products" class="grid"></div></div>
  </div>
@@ -61,7 +61,12 @@ function render(force) {
   $('ordersBox').hidden = tab !== 'orders'; $('prodBox').hidden = tab !== 'plat' && tab !== 'boisson';
   paint($('groups'), GROUPS.map(([k, l]) => `<button data-group="${k}" aria-selected="${k === group}">${t(l)} (${D.orders.filter(o => inGroup(o, k)).length})</button>`).join(''), force);
   paint($('orders'), D.orders.filter(o => inGroup(o, group)).map(o => orderCard(o)).join('') || `<p class="muted">${t('no_orders')}</p>`, force);
-  if (tab === 'plat' || tab === 'boisson') paint($('products'), D.products.filter(p => (p.category === 'boisson' ? 'boisson' : 'plat') === tab).map(p => `<form class="card" data-prod="${p.id}">
+  // Les plats sont communs : l'employé indique seulement s'ils sont disponibles chez lui.
+  const fixed = tab === 'plat' && u.role !== 'manager';
+  $('addBox').hidden = fixed; $('dishNote').hidden = tab !== 'plat'; $('dishNote').textContent = t(fixed ? 'dish_worker' : 'dish_boss');
+  if (tab === 'plat' || tab === 'boisson') paint($('products'), D.products.filter(p => (p.category === 'boisson' ? 'boisson' : 'plat') === tab).map(p => fixed ? `<form class="card" data-prod="${p.id}">
+    ${p.image ? `<img class="thumb" src="/images/${esc(p.image)}" alt="">` : ''}<b><bdi>${esc(p.name)}</bdi></b>
+    <label><input type="checkbox" name="available" ${p.available ? 'checked' : ''}>${t('available')}</label><div class="row"><button>${t('save')}</button></div></form>` : `<form class="card" data-prod="${p.id}">
     ${p.image ? `<img class="thumb" src="/images/${esc(p.image)}" alt="">` : ''}
     <label>${t('pname')}<input name="name" value="${esc(p.name)}" maxlength="60" required></label>
     <label>${t('price')}<input name="price" inputmode="decimal" value="${p.price == null ? '' : p.price / 100}"></label>
@@ -104,8 +109,8 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('submit', e => {
   const f = e.target.closest('[data-prod]'); if (!f) return; e.preventDefault();
-  const v = Object.fromEntries(new FormData(f)), file = f.elements.file.files[0], id = +f.dataset.prod;
-  act(async () => { await api('/api/product', { id, name: v.name, price: v.price, description: v.description, available: f.elements.available.checked }); if (file) await upload(id, file); }, e.submitter);
+  const v = Object.fromEntries(new FormData(f)), file = f.elements.file?.files[0], id = +f.dataset.prod;
+  act(async () => { await api('/api/product', { id, ...(f.elements.name ? { name: v.name, price: v.price, description: v.description } : {}), available: f.elements.available.checked }); if (file) await upload(id, file); }, e.submitter);
 });
 $('add').onsubmit = e => {
   e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)), file = f.elements.file.files[0];

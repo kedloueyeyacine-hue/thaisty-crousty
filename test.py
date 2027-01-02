@@ -62,12 +62,26 @@ try:
     check("activation impossible sans vérification", boss.call("/api/manager/branch", branch("x", 1, 1, "z", active=True, verified=False))[1]["error"] == "verify_first")
     check("employé interdit de direction", ali.call("/api/manager")[0] == 403 and ali.call("/api/manager/user", {"username": "zzz"})[0] == 403 and ali.call("/api/manager/branch", branch("pirate", 1, 1, "z"))[0] == 403)
 
-    pa = ali.call("/api/product", {"name": "Plat A", "price": "850", "category": "plat", "branch_id": B})[1]["id"]
+    pa = ali.call("/api/product", {"name": "Plat A", "price": "850", "category": "boisson", "branch_id": B})[1]["id"]
     ja = ali.call("/api/product", {"name": "Jus A", "price": "200", "category": "boisson"})[1]["id"]
-    pb = omar.call("/api/product", {"name": "Plat B", "price": "900", "category": "plat"})[1]["id"]
-    menu = lambda b: anon.call(f"/api/menu?branch={b}")[1]["products"]
+    pb = omar.call("/api/product", {"name": "Plat B", "price": "900", "category": "boisson"})[1]["id"]
+    menu = lambda b: [p for p in anon.call(f"/api/menu?branch={b}")[1]["products"] if not p["name"].startswith("Crousty ")]   # hors plats communs
     check("l'employé ne peut pas choisir un autre établissement", [p["name"] for p in menu(A)] == ["Plat A", "Jus A"] and [p["name"] for p in menu(B)] == ["Plat B"])
-    check("catégories séparées", [p["category"] for p in menu(A)] == ["plat", "boisson"])
+    dishes = lambda b: [p for p in anon.call(f"/api/menu?branch={b}")[1]["products"] if p["category"] == "plat"]
+    check("un nouvel établissement reçoit les 8 plats communs", len(dishes(A)) == 8 and len(dishes(B)) == 8)
+    mine = dishes(A)[0]
+    check("l'employé ne crée, ne modifie ni ne supprime un plat", ali.call("/api/product", {"name": "X", "price": "1", "category": "plat"})[0] == 403
+          and ali.call("/api/product", {"id": mine["id"], "price": "1"})[0] == 403 and ali.call("/api/delete", {"id": mine["id"]})[0] == 403
+          and ali.call(f"/api/image/{mine['id']}", b"\x89PNG\r\n\x1a\n0000", "image/png")[0] == 403)
+    check("l'employé déclare un plat épuisé chez lui seulement", ali.call("/api/product", {"id": mine["id"], "available": False})[0] == 200
+          and not dishes(A)[0]["available"] and dishes(B)[0]["available"])
+    nine = boss.call("/api/product", {"name": "Neuvième", "price": "900", "category": "plat", "branch_id": A})[1]["id"]
+    photo = boss.call(f"/api/image/{nine}", b"\x89PNG\r\n\x1a\n" + os.urandom(32), "image/png")[1]["image"]
+    check("plat ajouté par le directeur : partout, avec la photo", all(len(dishes(b)) == 9 and dishes(b)[-1]["image"] == photo for b in (A, B)))
+    boss.call("/api/product", {"id": nine, "price": "950"})
+    check("prix d'un plat changé partout", dishes(B)[-1]["price"] == 95000)
+    boss.call("/api/delete", {"id": nine})
+    check("plat supprimé partout, photo effacée", len(dishes(A)) == 8 and len(dishes(B)) == 8 and anon.call("/images/" + photo)[0] == 404)
     for path, body in (("/api/product", {"id": pb, "price": "1"}), ("/api/delete", {"id": pb})):
         check("ali ne touche pas aux articles d'Oran " + path, ali.call(path, body)[0] == 404)
     png = b"\x89PNG\r\n\x1a\n" + os.urandom(64)
@@ -80,7 +94,7 @@ try:
     check("prix négatif ou infini refusé", all(ali.call("/api/product", {"id": pa, "price": x})[0] == 400 for x in ("-1", "inf", "nan", "abc")))
 
     C = boss.call("/api/manager/branch", branch("Libre", 36.76, 3.06, "Centre", zones=[]))[1]["id"]
-    pc = boss.call("/api/product", {"name": "Plat C", "price": "800", "category": "plat", "branch_id": C})[1]["id"]
+    pc = boss.call("/api/product", {"name": "Plat C", "price": "800", "category": "boisson", "branch_id": C})[1]["id"]
     far = {"name": "Client Loin", "phone": "0555 00 00 01", "mode": "livraison", "branch_id": C, "lat": 31.6, "lng": -2.2, "items": [{"id": pc, "qty": 1}]}
     check("sans zone : livraison à la position choisie", Who().call("/api/orders", far)[0] == 201)
     check("sans zone : adresse écrite sans GPS", Who().call("/api/orders", dict(far, lat=None, lng=None, address="Rue 5, porte 3"))[0] == 201)

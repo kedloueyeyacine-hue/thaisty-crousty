@@ -316,22 +316,38 @@ def own(c, user, table, rid):
 def need(user, perm):
     if not user[perm]: raise Err("forbidden", 403)
 
+# Les plats sont les mêmes dans tous les établissements : seul le directeur les modifie, partout à la fois.
+# Les boissons (et la disponibilité d'un plat) restent propres à chaque établissement.
+def siblings(c, p):
+    if p["category"] != "plat": return [p["id"]]
+    return [r["id"] for r in c.execute("SELECT id FROM products WHERE category='plat' AND name=?", (p["name"],))]
+
 def save_product(c, user, d):
     name, price = text(d, "name", 60), cents(d.get("price"))
     category = d.get("category")
+    boss = user["role"] == "manager"
     if d.get("id"):
         p = own(c, user, "products", d["id"])
-        c.execute("UPDATE products SET name=?, price=?, category=?, description=?, available=? WHERE id=?",
-                  (name or p["name"], price if "price" in d else p["price"], category if category in ("plat", "boisson") else p["category"],
-                   text(d, "description", 200) if "description" in d else p["description"],
-                   int(bool(d["available"])) if "available" in d else p["available"], p["id"]))
+        new = (name or p["name"], price if "price" in d else p["price"], category if category in ("plat", "boisson") else p["category"],
+               text(d, "description", 200) if "description" in d else p["description"])
+        if new != (p["name"], p["price"], p["category"], p["description"]):
+            if not boss and "plat" in (p["category"], new[2]): raise Err("shared_dish", 403)
+            for pid in siblings(c, p): c.execute("UPDATE products SET name=?, price=?, category=?, description=? WHERE id=?", (*new, pid))
+        if "available" in d: c.execute("UPDATE products SET available=? WHERE id=?", (int(bool(d["available"])), p["id"]))
         return {"id": p["id"]}
     bid = staff_branch(c, user, d.get("branch_id"))
     if not name or price is None or category not in ("plat", "boisson") or not bid: raise Err("name_price_required")
-    return {"id": c.execute("INSERT INTO products(name,price,category,description,branch_id) VALUES(?,?,?,?,?)",
-                            (name, price, category, text(d, "description", 200), bid)).lastrowid}
+    if category == "plat" and not boss: raise Err("shared_dish", 403)
+    add = lambda b: c.execute("INSERT INTO products(name,price,category,description,branch_id) VALUES(?,?,?,?,?)",
+                              (name, price, category, text(d, "description", 200), b)).lastrowid
+    if category == "boisson": return {"id": add(bid)}
+    if c.execute("SELECT 1 FROM products WHERE category='plat' AND name=?", (name,)).fetchone(): raise Err("dish_exists", 409)
+    ids = {b["id"]: add(b["id"]) for b in live_branches(c)}
+    return {"id": ids[bid]}
 
 def remove_image(name):
+    with db() as c:   # une photo de plat sert à plusieurs établissements
+        if c.execute("SELECT 1 FROM products WHERE image=?", (name,)).fetchone(): return
     if name and not name.startswith("menu-") and re.fullmatch(r"[\w-]+\.(jpg|png|webp)", name): (IMG / name).unlink(missing_ok=True)   # menu-* : photos partagées
 
 def save_branch(c, d):
@@ -350,7 +366,11 @@ def save_branch(c, d):
         if not c.execute(f"UPDATE branches SET {','.join(k+'=?' for k in cols)} WHERE id=? AND deleted=0",
                          (*values, integer(d["id"]))).rowcount: raise Err("not_found", 404)
         return {"id": integer(d["id"])}
-    return {"id": c.execute(f"INSERT INTO branches({','.join(cols)}) VALUES({','.join('?'*len(cols))})", values).lastrowid}
+    new = c.execute(f"INSERT INTO branches({','.join(cols)}) VALUES({','.join('?'*len(cols))})", values).lastrowid
+    c.execute("""INSERT INTO products(name,price,image,category,description,crop,branch_id)
+        SELECT p.name,p.price,p.image,p.category,p.description,p.crop,? FROM products p JOIN branches b ON b.id=p.branch_id
+        WHERE p.category='plat' AND b.deleted=0 GROUP BY p.name ORDER BY min(p.id)""", (new,))
+    return {"id": new}
 
 def delete_branch(c, d):
     bid = integer(d.get("id"))
@@ -558,14 +578,15 @@ class H(BaseHTTPRequestHandler):
         if m:
             u = self.user(); need(u, "perm_products")
             if not self.headers.get("Content-Type", "").startswith("image/"): raise Err("bad_image")
-            with db() as c: own(c, u, "products", m[1])   # vérifié avant de lire le fichier
+            with db() as c:   # vérifié avant de lire le fichier
+                if own(c, u, "products", m[1])["category"] == "plat" and u["role"] != "manager": raise Err("shared_dish", 403)
             b = self.raw(8_000_000)
             ext = "jpg" if b[:3] == b"\xff\xd8\xff" else "png" if b[:8] == b"\x89PNG\r\n\x1a\n" else "webp" if b[:4] == b"RIFF" and b[8:12] == b"WEBP" else None
             if not ext: raise Err("bad_image")
             name = f"{m[1]}-{secrets.token_hex(6)}.{ext}"; (IMG/name).write_bytes(b)
             with db() as c:
-                old = own(c, u, "products", m[1])["image"]
-                c.execute("UPDATE products SET image=?, crop=0 WHERE id=?", (name, m[1]))
+                row = own(c, u, "products", m[1]); old = row["image"]
+                for pid in siblings(c, row): c.execute("UPDATE products SET image=?, crop=0 WHERE id=?", (name, pid))
             remove_image(old)
             return self.send(200, {"image": name})
 
@@ -585,7 +606,9 @@ class H(BaseHTTPRequestHandler):
                 need(u, "perm_products"); out = save_product(c, u, d)
             elif p == "/api/delete":
                 need(u, "perm_products"); row = own(c, u, "products", d.get("id"))
-                old_image = row["image"]; c.execute("DELETE FROM products WHERE id=?", (row["id"],)); out = {}
+                if row["category"] == "plat" and u["role"] != "manager": raise Err("shared_dish", 403)
+                for pid in siblings(c, row): c.execute("DELETE FROM products WHERE id=?", (pid,))
+                old_image = row["image"]; out = {}
             elif p == "/api/status":
                 need(u, "perm_orders"); set_status(c, own(c, u, "orders", d.get("id")), d.get("status"), text(d, "reason", 200)); out = {}
             elif p == "/api/switch":
