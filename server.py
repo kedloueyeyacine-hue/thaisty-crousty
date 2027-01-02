@@ -8,7 +8,7 @@ from urllib.parse import parse_qs
 ROOT = Path(__file__).parent
 DATA = Path(os.environ.get("DATA_DIR", ROOT / "data")); IMG = DATA / "images"; IMG.mkdir(parents=True, exist_ok=True)
 DBFILE = DATA / "restaurant.db"
-PASSWORD = os.environ.get("ADMIN_PASSWORD", "")          # mot de passe du directeur principal (utilisateur "admin")
+PASSWORD = os.environ.get("ADMIN_PASSWORD", "").strip()          # mot de passe du directeur principal (utilisateur "admin")
 STAFF = "/" + os.environ.get("ADMIN_PATH", "gestion").strip("/")
 MANAGER = "/" + os.environ.get("MANAGER_PATH", "direction").strip("/")
 TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
@@ -358,7 +358,7 @@ def delete_branch(c, d):
         c.execute("UPDATE users SET active=0 WHERE id=?", (u["id"],)); drop_sessions(u["id"])
 
 def save_user(c, d):
-    username, password, role = text(d, "username", 30).lower(), str(d.get("password") or ""), d.get("role")
+    username, password, role = text(d, "username", 30).lower(), str(d.get("password") or "").strip(), d.get("role")
     uid = integer(d["id"]) if d.get("id") else None
     if role not in ("worker", "manager"): raise Err("invalid")
     if not re.fullmatch(r"[a-z0-9._-]{3,30}", username) or username == "admin": raise Err("bad_username")
@@ -536,10 +536,14 @@ class H(BaseHTTPRequestHandler):
             username = text(d, "username", 30).lower() or "admin"
             # Seuls les échecs comptent, et un essai bloqué ne prolonge pas le blocage.
             if limited("l"+ip, 9, 600, record=False) or limited("u"+username+ip, 5, 600, record=False): raise Err("too_many", 429)
-            u = check_login(username, str(d.get("password", ""))[:200])
+            u = check_login(username, str(d.get("password", "")).strip()[:200])
             # Choisir un établissement ne donne aucun droit : le compte doit y être rattaché.
             if not u or (u["role"] == "worker" and str(d.get("branch_id")) != str(u["branch_id"])):
                 limited("l"+ip, 9, 600); limited("u"+username+ip, 5, 600)
+                with db() as c: known = username == "admin" or bool(c.execute("SELECT 1 FROM users WHERE username=? AND active=1", (username,)).fetchone())
+                # Diagnostic sans aucun secret : ni le nom saisi ni le mot de passe ne sont écrits.
+                why = "compte inexistant" if not known else "mot de passe incorrect" if not u else "autre établissement choisi"
+                print(f"connexion refusée ({'directeur' if username == 'admin' else 'employé'}) : {why}", flush=True)
                 raise Err("bad_login", 401)
             t = secrets.token_urlsafe(32); sessions[t] = (u["id"], time.time() + 43200)
             return self.send(200, {"role": u["role"]}, headers=[("Set-Cookie", self.cookie(t, 43200))])
