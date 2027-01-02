@@ -3,7 +3,7 @@
 <style>.bar{height:10px;background:var(--orange);border-radius:9px;min-width:2px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}</style></head><body>
 <header><b data-t="boss_title"></b><button class="ghost" id="lang"></button><button class="ghost" id="logout" data-t="logout" hidden></button></header>
 <main>
-<form id="login" class="card"><input name="username" data-ph="username" autocomplete="username" autocapitalize="none" required><input name="password" type="password" data-ph="password" autocomplete="current-password" required><label><input type="checkbox" onchange="this.form.elements.password.type = this.checked ? 'text' : 'password'"><span data-t="show"></span></label><button data-t="signin"></button></form>
+<form id="login" class="card"><input name="username" value="admin" data-ph="username" autocomplete="username" autocapitalize="none" required><input name="password" type="password" data-ph="password" autocomplete="current-password" required><label><input type="checkbox" onchange="this.form.elements.password.type = this.checked ? 'text' : 'password'"><span data-t="show"></span></label><button data-t="signin"></button></form>
 <div id="app" hidden><nav class="tabs" id="tabs"></nav>
 <section id="v_overview"><select id="period"></select><div id="stats"></div></section>
 <section id="v_branches" hidden><button id="newBranch" data-t="add_branch"></button><div id="blist"></div>
