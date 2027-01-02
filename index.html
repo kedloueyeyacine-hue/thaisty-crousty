@@ -20,7 +20,7 @@ footer{background:#000;padding:28px 5%;white-space:pre-line;color:var(--muted)}
  <section id="food"><h2 data-t="food"></h2><div class="grid"></div></section>
  <section id="drinks" hidden><h2 data-t="drinks"></h2><div class="grid"></div></section>
  <button id="bar" hidden></button>
-</main><footer><div id="foot"></div><p><a href="STAFFURL" data-t="staff_link" style="color:var(--muted)"></a></p></footer>
+</main><footer><p><button class="ghost" id="help" data-t="help_link"></button></p><div id="foot"></div><p><a href="STAFFURL" data-t="staff_link" style="color:var(--muted)"></a></p></footer>
 
 <dialog id="cartDlg"><div class="row"><h2 data-t="cart_title"></h2><button class="ghost" data-close aria-label="✕">✕</button></div>
 <div id="lines"></div><h3 id="total"></h3><p class="muted" id="priceNote" data-t="price_note"></p>
@@ -36,6 +36,8 @@ footer{background:#000;padding:28px 5%;white-space:pre-line;color:var(--muted)}
 <input name="name" data-ph="name" required minlength="2" autocomplete="name"><input name="phone" type="tel" dir="auto" data-ph="phone" required autocomplete="tel">
 <input name="address" id="address" data-ph="address" maxlength="200" hidden><textarea name="note" data-ph="note" maxlength="300"></textarea>
 <h3 id="total2"></h3><p class="muted">💵 <span data-t="cash"></span></p><button id="send" data-t="order"></button><p id="msg" class="msg" role="alert"></p></form></dialog>
+
+<dialog id="andDlg"><div class="row"><h2 data-t="and_title"></h2><button class="ghost" data-close aria-label="✕">✕</button></div><ol><li data-t="and1"></li><li data-t="and2"></li><li data-t="and3"></li></ol><button id="copy" data-t="copy"></button></dialog>
 
 <dialog id="iosDlg"><div class="row"><h2 data-t="ios_title"></h2><button class="ghost" data-close aria-label="✕">✕</button></div><ol><li data-t="ios1"></li><li data-t="ios2"></li><li data-t="ios3"></li><li data-t="ios4"></li></ol></dialog>
 
@@ -223,6 +225,10 @@ $('install').onclick = async () => {
   if (!deferred) return $('iosDlg').showModal();
   const p = deferred; deferred = null; $('install').hidden = true; await p.prompt();
 };
+// Aide (ce n'est pas un bouton d'installation) : pour les navigateurs qui ne proposent rien d'eux-mêmes.
+$('help').hidden = standalone;
+$('help').onclick = () => (ios ? $('iosDlg') : $('andDlg')).showModal();
+$('copy').onclick = () => navigator.clipboard?.writeText(location.origin).then(() => toast(t('copied'))).catch(() => toast(location.origin));
 navigator.serviceWorker?.register('/sw.js').catch(() => {});
 initLang(render); loadData(true).catch(x => toast(x.message));
 </script></body></html>
